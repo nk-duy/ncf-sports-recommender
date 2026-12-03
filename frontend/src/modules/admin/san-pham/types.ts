@@ -89,6 +89,7 @@ export interface ConfirmModalState {
   orderCount?: number;
   reviewCount?: number;
   onConfirm?: () => void;
+  onDiscontinue?: () => void;
 }
 
 export interface MenuCategoryOption {

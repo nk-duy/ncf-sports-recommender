@@ -155,3 +155,18 @@ class VisualSearchResponse(BaseModel):
     products: List[ProductResponse]
     metadata: Dict[str, Any]
 
+
+class ProductDependenciesResponse(BaseModel):
+    can_delete: bool
+    has_orders: bool
+    order_count: int
+    review_count: int
+    interaction_count: int
+    ai_warning: Optional[str] = None
+    reason: Optional[str] = None
+
+
+class ProductDeleteResponse(BaseModel):
+    status: str
+    message: str
+

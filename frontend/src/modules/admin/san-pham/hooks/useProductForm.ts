@@ -1,5 +1,6 @@
 'use client';
 
+import type React from 'react';
 import { useCallback, useEffect, useState } from 'react';
 import { notifications } from '@mantine/notifications';
 import { getAuthHeaders } from '@/shared/lib/authHeader';
@@ -8,234 +9,92 @@ import { defaultMenu } from '@/modules/admin/danh-muc/data/defaultMenu';
 import type {
   AdminProductItem,
   ColorOption,
-  MenuCategoryOption,
-  MenuProductTypeOption,
   MenuSportOption,
   ProductFormData,
+  ProductVariantItem,
 } from '../types';
 import { syncVariantsMatrix } from '../utils/variantMatrixHelpers';
+import {
+  DEFAULT_BRANDS,
+  DEFAULT_CLOTHING_SIZES,
+  DEFAULT_COLORS,
+  DEFAULT_SHOE_SIZES,
+  buildInitialProductFormData,
+  distributeStockAcrossVariants,
+  filterCompatibleSizes,
+  getSubCategoriesFor,
+  parseInitialGenders,
+  resolveSizeCategoryTab,
+  type SizeCategoryTab,
+} from '../utils/productFormHelpers';
 
-const DEFAULT_BRANDS = [
-  'Nike',
-  'Adidas',
-  'Puma',
-  'Yonex',
-  'Lining',
-  'Mizuno',
-  'Kamito',
-  'Victor',
-  'Asics',
-  'Under Armour',
-  'Decathlon',
-];
-
-const DEFAULT_COLORS: ColorOption[] = [
-  { name: 'Đen', hex: '#111827' },
-  { name: 'Trắng', hex: '#FFFFFF' },
-  { name: 'Đỏ', hex: '#EF4444' },
-  { name: 'Xanh Dương', hex: '#2563EB' },
-  { name: 'Xanh Navy', hex: '#1E3A8A' },
-  { name: 'Xanh Lá', hex: '#10B981' },
-  { name: 'Xám', hex: '#6B7280' },
-  { name: 'Vàng', hex: '#F59E0B' },
-  { name: 'Cam', hex: '#F97316' },
-  { name: 'Hồng', hex: '#EC4899' },
-  { name: 'Tím', hex: '#8B5CF6' },
-];
-
-const DEFAULT_SHOE_SIZES = ['36', '37', '38', '39', '40', '41', '42', '43', '44', '45'];
-const DEFAULT_CLOTHING_SIZES = ['XS', 'S', 'M', 'L', 'XL', '2XL', '3XL'];
-const DEFAULT_SPORT_SPECS = [
-  'Bóng Size 4',
-  'Bóng Size 5',
-  'Vợt 3U-G5 (85-89g)',
-  'Vợt 4U-G5 (80-84g)',
-  'Vợt 5U-G6 (<80g)',
-  'Đinh dăm TF (Cỏ nhân tạo)',
-  'Đinh cao FG (Cỏ tự nhiên)',
-  'Đế bằng IC (Futsal)',
-  'Lều Đơn (1-2 Người)',
-  'Lều Đôi (2-4 Người)',
-  'Lều Gia Đình (4-6 Người)',
-  'Thảm tập 6mm',
-  'Thảm tập 8mm',
-  'Freesize',
-];
-
-function getSubCategoriesFor(
-  sports: MenuSportOption[],
-  sportName: string,
-  productTypeName: string
-): string[] {
-  const source = sports.length > 0 ? sports : defaultMenu;
-  const sport = source.find((s) => s.sport_type === sportName);
-  const pt = sport?.product_types?.find(
-    (p: MenuProductTypeOption) => p.product_type === productTypeName
-  );
-  const raw = pt?.categories || [];
-  return raw
-    .map((c: string | MenuCategoryOption) => {
-      if (typeof c === 'string') return c;
-      if (c && typeof c === 'object' && c.category && !c.is_hidden) return c.category;
-      return null;
-    })
-    .filter((item): item is string => Boolean(item));
+interface AttributesApiResponse {
+  brands?: string[];
+  colors?: ColorOption[];
+  shoe_sizes?: string[];
+  clothing_sizes?: string[];
+  sport_specs?: string[];
 }
 
-function parseInitialGenders(editingProduct?: AdminProductItem | null): string[] {
-  if (!editingProduct) return ['Unisex'];
-  const rawGender = editingProduct.gender || 'Unisex';
-  const parsed =
-    typeof rawGender === 'string'
-      ? rawGender
-          .split(',')
-          .map((s) => s.trim())
-          .filter(Boolean)
-      : Array.isArray(rawGender)
-        ? rawGender
-        : ['Unisex'];
-  return parsed.length > 0 ? parsed : ['Unisex'];
+interface ApiErrorResponse {
+  detail?: string;
 }
 
-function buildInitialFormData(
-  editingProduct?: AdminProductItem | null,
-  defaultSku = 'KADY-100001'
-): ProductFormData {
-  if (!editingProduct) {
-    const defaultSubCats = getSubCategoriesFor([], 'Đá bóng', 'Quần áo');
-    return {
-      product_id: defaultSku,
-      name: '',
-      price: 0,
-      import_price: 0,
-      image_url: '',
-      stock: 0,
-      rating: 0,
-      reviews_count: 0,
-      brand: '',
-      gender: 'Unisex',
-      product_type: 'Quần áo',
-      sport_type: 'Đá bóng',
-      category: defaultSubCats.length > 0 ? [defaultSubCats[0]] : [],
-      sizes: [],
-      colors: [],
-      variants: [],
-      description: '',
-      images: [],
-    };
-  }
-
-  const parsedGenders = parseInitialGenders(editingProduct);
-  const colors = Array.isArray(editingProduct.colors)
-    ? editingProduct.colors
-    : editingProduct.colors
-      ? [editingProduct.colors]
-      : [];
-  const sizes = Array.isArray(editingProduct.sizes)
-    ? editingProduct.sizes
-    : editingProduct.sizes
-      ? [editingProduct.sizes]
-      : [];
-  const rawVariants = Array.isArray(editingProduct.variants) ? editingProduct.variants : [];
-  const initStock = editingProduct.stock !== undefined ? editingProduct.stock : 100;
-  const syncedVariants =
-    colors.length > 0 || sizes.length > 0
-      ? syncVariantsMatrix(colors, sizes, rawVariants, editingProduct.product_id, initStock)
-      : rawVariants;
-
-  const initialCategories = Array.isArray(editingProduct.category)
-    ? editingProduct.category
-    : editingProduct.category
-      ? [editingProduct.category]
-      : editingProduct.sub_category
-        ? [editingProduct.sub_category]
-        : [];
-
-  return {
-    product_id: editingProduct.product_id || '',
-    name: editingProduct.name || '',
-    price: editingProduct.price || 0,
-    import_price: editingProduct.import_price || 0,
-    image_url: editingProduct.image_url || '',
-    stock: initStock,
-    rating: editingProduct.rating !== undefined ? editingProduct.rating : 0,
-    reviews_count: editingProduct.reviews_count !== undefined ? editingProduct.reviews_count : 0,
-    brand: editingProduct.brand || '',
-    gender: parsedGenders.join(', ') || 'Unisex',
-    product_type: editingProduct.product_type || 'Quần áo',
-    sport_type: editingProduct.sport_type || 'Đá bóng',
-    category: initialCategories,
-    sizes,
-    colors,
-    variants: syncedVariants,
-    description: editingProduct.description || '',
-    images:
-      Array.isArray(editingProduct.images) && editingProduct.images.length > 0
-        ? editingProduct.images
-        : editingProduct.image_url
-          ? [editingProduct.image_url]
-          : [],
-  };
-}
-
-export function useProductForm({
-  editingProduct,
-  defaultSku,
-  onSuccess,
-}: {
+interface UseProductFormParams {
   editingProduct?: AdminProductItem | null;
-  defaultSku?: string;
   onSuccess: (savedProduct?: AdminProductItem) => void;
-}) {
+}
+
+function readLocalJson<T>(key: string): T | null {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return null;
+    return JSON.parse(raw) as T;
+  } catch {
+    return null;
+  }
+}
+
+export function useProductForm({ editingProduct, onSuccess }: UseProductFormParams) {
+  const [menuSports, setMenuSports] = useState<MenuSportOption[]>(defaultMenu);
   const [formData, setFormData] = useState<ProductFormData>(() =>
-    buildInitialFormData(editingProduct, defaultSku)
+    buildInitialProductFormData(editingProduct, defaultMenu)
   );
   const [selectedGenders, setSelectedGenders] = useState<string[]>(() =>
     parseInitialGenders(editingProduct)
   );
-  const [isPriceFocused, setIsPriceFocused] = useState<boolean>(false);
-  const [isStockFocused, setIsStockFocused] = useState<boolean>(false);
-  const [hasManualVariantEdit, setHasManualVariantEdit] = useState<boolean>(
-    () => Boolean(editingProduct && Array.isArray(editingProduct.variants) && editingProduct.variants.length > 0)
+  const [hasManualVariantEdit, setHasManualVariantEdit] = useState<boolean>(() =>
+    Boolean(editingProduct && Array.isArray(editingProduct.variants) && editingProduct.variants.length > 0)
   );
   const [availableBrands, setAvailableBrands] = useState<string[]>(DEFAULT_BRANDS);
   const [availableColors, setAvailableColors] = useState<ColorOption[]>(DEFAULT_COLORS);
   const [availableShoeSizes, setAvailableShoeSizes] = useState<string[]>(DEFAULT_SHOE_SIZES);
   const [availableClothingSizes, setAvailableClothingSizes] =
     useState<string[]>(DEFAULT_CLOTHING_SIZES);
-  const [availableSportSpecs, setAvailableSportSpecs] = useState<string[]>(DEFAULT_SPORT_SPECS);
-  const [menuSports, setMenuSports] = useState<MenuSportOption[]>(defaultMenu);
-  const [activeSizeCategory, setActiveSizeCategory] = useState<'shoe' | 'clothing' | 'spec'>(() => {
-    if (editingProduct?.product_type === 'Giày dép') return 'shoe';
-    if (editingProduct?.product_type === 'Thiết bị') return 'spec';
-    return 'clothing';
-  });
-  const [loading, setLoading] = useState(false);
+  const [availableSportSpecs, setAvailableSportSpecs] = useState<string[]>([]);
+  const [activeSizeCategory, setActiveSizeCategory] = useState<SizeCategoryTab>(() =>
+    resolveSizeCategoryTab(editingProduct?.product_type)
+  );
+  const [loading, setLoading] = useState<boolean>(false);
 
   const fetchMenuData = useCallback(async () => {
     try {
       const res = await fetch(`${resolveApiBaseUrl()}/menu`);
       if (res.ok) {
-        const data = await res.json();
+        const data: unknown = await res.json();
         if (Array.isArray(data) && data.length > 0) {
-          setMenuSports(data);
+          setMenuSports(data as MenuSportOption[]);
           return;
         }
       }
     } catch {
-      // Dùng danh mục mặc định khi không tải được menu API
+      console.warn('Could not fetch menu from API');
     }
-    const savedMenu = localStorage.getItem('admin_mega_menu');
-    if (savedMenu) {
-      try {
-        const parsed = JSON.parse(savedMenu);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          setMenuSports(parsed);
-          return;
-        }
-      } catch {
-        // Ignore parse error
-      }
+
+    const savedMenu = readLocalJson<MenuSportOption[]>('admin_mega_menu');
+    if (Array.isArray(savedMenu) && savedMenu.length > 0) {
+      setMenuSports(savedMenu);
+      return;
     }
     setMenuSports(defaultMenu);
   }, []);
@@ -244,220 +103,335 @@ export function useProductForm({
     try {
       const res = await fetch(`${resolveApiBaseUrl()}/attributes`);
       if (res.ok) {
-        const data = await res.json();
-        setAvailableBrands(data.brands?.length ? data.brands : DEFAULT_BRANDS);
-        setAvailableColors(data.colors?.length ? data.colors : DEFAULT_COLORS);
-        setAvailableShoeSizes(data.shoe_sizes?.length ? data.shoe_sizes : DEFAULT_SHOE_SIZES);
-        setAvailableClothingSizes(
-          data.clothing_sizes?.length ? data.clothing_sizes : DEFAULT_CLOTHING_SIZES
-        );
-        setAvailableSportSpecs(data.sport_specs?.length ? data.sport_specs : DEFAULT_SPORT_SPECS);
+        const data: AttributesApiResponse = await res.json();
+        setAvailableBrands(data.brands || DEFAULT_BRANDS);
+        setAvailableColors(data.colors || DEFAULT_COLORS);
+        setAvailableShoeSizes(data.shoe_sizes || DEFAULT_SHOE_SIZES);
+        setAvailableClothingSizes(data.clothing_sizes || DEFAULT_CLOTHING_SIZES);
+        setAvailableSportSpecs(data.sport_specs || []);
         return;
       }
     } catch {
-      // Fallback sang localStorage
+      console.warn('Could not fetch attributes from API, reading from LocalStorage');
     }
 
-    const savedBrands = localStorage.getItem('admin_brands');
-    if (savedBrands) setAvailableBrands(JSON.parse(savedBrands));
-    const savedDetailedColors = localStorage.getItem('admin_colors_detailed');
-    if (savedDetailedColors) setAvailableColors(JSON.parse(savedDetailedColors));
-    const savedShoes = localStorage.getItem('admin_shoe_sizes');
-    if (savedShoes) setAvailableShoeSizes(JSON.parse(savedShoes));
-    const savedClothes = localStorage.getItem('admin_clothing_sizes');
-    if (savedClothes) setAvailableClothingSizes(JSON.parse(savedClothes));
-    const savedSpecs = localStorage.getItem('admin_sport_specs');
-    if (savedSpecs) setAvailableSportSpecs(JSON.parse(savedSpecs));
+    const savedBrands = readLocalJson<string[]>('admin_brands');
+    if (savedBrands) setAvailableBrands(savedBrands);
+    const savedDetailedColors = readLocalJson<ColorOption[]>('admin_colors_detailed');
+    if (savedDetailedColors) setAvailableColors(savedDetailedColors);
+    const savedShoes = readLocalJson<string[]>('admin_shoe_sizes');
+    if (savedShoes) setAvailableShoeSizes(savedShoes);
+    const savedClothes = readLocalJson<string[]>('admin_clothing_sizes');
+    if (savedClothes) setAvailableClothingSizes(savedClothes);
+    const savedSpecs = readLocalJson<string[]>('admin_sport_specs');
+    if (savedSpecs) setAvailableSportSpecs(savedSpecs);
   }, []);
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    fetchAttributes();
-    fetchMenuData();
+    const timer = setTimeout(() => {
+      void fetchAttributes();
+      void fetchMenuData();
+    }, 0);
+    return () => clearTimeout(timer);
   }, [fetchAttributes, fetchMenuData]);
 
-  const toggleColor = (colorName: string) => {
-    setFormData((prev) => {
-      const nextColors = prev.colors.includes(colorName)
-        ? prev.colors.filter((c) => c !== colorName)
-        : [...prev.colors, colorName];
-      const nextVariants = syncVariantsMatrix(
-        nextColors,
-        prev.sizes,
-        prev.variants,
-        prev.product_id,
-        prev.stock,
-        !hasManualVariantEdit && prev.stock > 0
-      );
-      const totalStock = nextVariants.reduce((sum, v) => sum + (v.stock || 0), 0);
-      return {
-        ...prev,
-        colors: nextColors,
-        variants: nextVariants,
-        stock: nextVariants.length > 0 ? totalStock : prev.stock,
-      };
-    });
-  };
+  const updateField = useCallback(
+    <K extends keyof ProductFormData>(field: K, value: ProductFormData[K]) => {
+      setFormData((prev) => ({ ...prev, [field]: value }));
+    },
+    []
+  );
 
-  const toggleSize = (size: string) => {
-    setFormData((prev) => {
-      const nextSizes = prev.sizes.includes(size)
-        ? prev.sizes.filter((s) => s !== size)
-        : [...prev.sizes, size];
-      const nextVariants = syncVariantsMatrix(
-        prev.colors,
-        nextSizes,
-        prev.variants,
-        prev.product_id,
-        prev.stock,
-        !hasManualVariantEdit && prev.stock > 0
-      );
-      const totalStock = nextVariants.reduce((sum, v) => sum + (v.stock || 0), 0);
-      return {
-        ...prev,
-        sizes: nextSizes,
-        variants: nextVariants,
-        stock: nextVariants.length > 0 ? totalStock : prev.stock,
-      };
-    });
-  };
+  const toggleColor = useCallback(
+    (colorName: string) => {
+      setFormData((prev) => {
+        const nextColors = prev.colors.includes(colorName)
+          ? prev.colors.filter((c) => c !== colorName)
+          : [...prev.colors, colorName];
+        const nextVariants = syncVariantsMatrix(
+          nextColors,
+          prev.sizes,
+          prev.variants,
+          prev.product_id,
+          prev.stock,
+          !hasManualVariantEdit
+        );
+        const totalStock = nextVariants.reduce((sum, v) => sum + (v.stock || 0), 0);
+        return {
+          ...prev,
+          colors: nextColors,
+          variants: nextVariants,
+          stock: nextVariants.length > 0 ? totalStock : prev.stock,
+        };
+      });
+    },
+    [hasManualVariantEdit]
+  );
 
-  const toggleGender = (g: string) => {
+  const toggleSize = useCallback(
+    (size: string) => {
+      setFormData((prev) => {
+        const nextSizes = prev.sizes.includes(size)
+          ? prev.sizes.filter((s) => s !== size)
+          : [...prev.sizes, size];
+        const nextVariants = syncVariantsMatrix(
+          prev.colors,
+          nextSizes,
+          prev.variants,
+          prev.product_id,
+          prev.stock,
+          !hasManualVariantEdit
+        );
+        const totalStock = nextVariants.reduce((sum, v) => sum + (v.stock || 0), 0);
+        return {
+          ...prev,
+          sizes: nextSizes,
+          variants: nextVariants,
+          stock: nextVariants.length > 0 ? totalStock : prev.stock,
+        };
+      });
+    },
+    [hasManualVariantEdit]
+  );
+
+  const toggleGender = useCallback((gender: string) => {
     setSelectedGenders((prev) => {
       let next: string[];
-      if (prev.includes(g)) {
-        next = prev.filter((item) => item !== g);
-        // Không để mảng rỗng, mặc định còn Unisex
+      if (prev.includes(gender)) {
+        next = prev.filter((item) => item !== gender);
         if (next.length === 0) next = ['Unisex'];
       } else {
-        next = [...prev, g];
+        next = [...prev, gender];
       }
       setFormData((f) => ({ ...f, gender: next.join(', ') }));
       return next;
     });
-  };
+  }, []);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleStockChange = useCallback((newTotal: number) => {
+    const safeTotal = Math.max(0, newTotal);
+    setHasManualVariantEdit(false);
+    setFormData((prev) => {
+      if (prev.variants.length > 0) {
+        return {
+          ...prev,
+          stock: safeTotal,
+          variants: distributeStockAcrossVariants(prev.variants, safeTotal),
+        };
+      }
+      return { ...prev, stock: safeTotal };
+    });
+  }, []);
 
-    const trimmedName = formData.name.trim();
-    if (!trimmedName) {
-      notifications.show({
-        title: 'Thiếu thông tin',
-        message: 'Vui lòng nhập tên sản phẩm',
-        color: 'orange',
+  const handleChangeSport = useCallback(
+    (sport: string, firstPT: string) => {
+      const subCats = getSubCategoriesFor(menuSports, sport, firstPT);
+      setFormData((prev) => {
+        const nextSizes = filterCompatibleSizes(
+          prev.sizes,
+          firstPT,
+          availableShoeSizes,
+          availableClothingSizes
+        );
+        const nextVariants = syncVariantsMatrix(
+          prev.colors,
+          nextSizes,
+          prev.variants,
+          prev.product_id,
+          prev.stock,
+          !hasManualVariantEdit
+        );
+        const totalStock = nextVariants.reduce((sum, v) => sum + (v.stock || 0), 0);
+        return {
+          ...prev,
+          sport_type: sport,
+          product_type: firstPT,
+          category: subCats.length > 0 ? [subCats[0]] : [],
+          sizes: nextSizes,
+          variants: nextVariants,
+          stock: nextVariants.length > 0 ? totalStock : prev.stock,
+        };
       });
-      return;
-    }
+      setActiveSizeCategory(resolveSizeCategoryTab(firstPT));
+    },
+    [menuSports, availableShoeSizes, availableClothingSizes, hasManualVariantEdit]
+  );
 
-    if (!formData.price || Number(formData.price) <= 0) {
-      notifications.show({
-        title: 'Giá không hợp lệ',
-        message: 'Vui lòng nhập giá bán lớn hơn 0 VNĐ',
-        color: 'orange',
+  const handleChangeProductType = useCallback(
+    (pt: string) => {
+      setFormData((prev) => {
+        const subCats = getSubCategoriesFor(menuSports, prev.sport_type, pt);
+        const nextSizes = filterCompatibleSizes(
+          prev.sizes,
+          pt,
+          availableShoeSizes,
+          availableClothingSizes
+        );
+        const nextVariants = syncVariantsMatrix(
+          prev.colors,
+          nextSizes,
+          prev.variants,
+          prev.product_id,
+          prev.stock,
+          !hasManualVariantEdit
+        );
+        const totalStock = nextVariants.reduce((sum, v) => sum + (v.stock || 0), 0);
+        return {
+          ...prev,
+          product_type: pt,
+          category: subCats.length > 0 ? [subCats[0]] : [],
+          sizes: nextSizes,
+          variants: nextVariants,
+          stock: nextVariants.length > 0 ? totalStock : prev.stock,
+        };
       });
-      return;
-    }
+      setActiveSizeCategory(resolveSizeCategoryTab(pt));
+    },
+    [menuSports, availableShoeSizes, availableClothingSizes, hasManualVariantEdit]
+  );
 
-    const primaryImage =
-      formData.images.length > 0 ? formData.images[0].trim() : formData.image_url.trim();
-    if (!primaryImage) {
-      notifications.show({
-        title: 'Thiếu hình ảnh',
-        message: 'Vui lòng tải ảnh lên hoặc dán đường dẫn URL hình ảnh sản phẩm',
-        color: 'orange',
-      });
-      return;
-    }
+  const handleToggleCategory = useCallback((cat: string) => {
+    setFormData((prev) => ({
+      ...prev,
+      category: prev.category.includes(cat)
+        ? prev.category.filter((c) => c !== cat)
+        : [...prev.category, cat],
+    }));
+  }, []);
 
-    setLoading(true);
+  const handleChangeVariants = useCallback((newVariants: ProductVariantItem[]) => {
+    setHasManualVariantEdit(true);
+    const totalStock = newVariants.reduce((sum, v) => sum + (v.stock || 0), 0);
+    setFormData((prev) => ({
+      ...prev,
+      variants: newVariants,
+      stock: newVariants.length > 0 ? totalStock : prev.stock,
+    }));
+  }, []);
 
-    try {
-      const apiUrl = resolveApiBaseUrl();
-      const url = editingProduct
-        ? `${apiUrl}/products/${editingProduct.product_id}`
-        : `${apiUrl}/products`;
-      const method = editingProduct ? 'PUT' : 'POST';
+  const handleChangeImages = useCallback((imgs: string[], primaryUrl: string) => {
+    setFormData((prev) => ({ ...prev, images: imgs, image_url: primaryUrl }));
+  }, []);
 
-      const finalGender =
-        selectedGenders.length > 0 ? selectedGenders.join(', ') : formData.gender || 'Unisex';
-      const finalBrand =
-        formData.brand && formData.brand.trim() !== '' ? formData.brand.trim() : null;
+  const handleSubmit = useCallback(
+    async (e: React.FormEvent) => {
+      e.preventDefault();
 
-      let finalCategories = Array.isArray(formData.category)
-        ? formData.category.filter(Boolean)
-        : [];
-      if (finalCategories.length === 0) {
-        const subCats = getSubCategoriesFor(menuSports, formData.sport_type, formData.product_type);
-        if (subCats.length > 0) {
-          finalCategories = [subCats[0]];
-        }
+      const trimmedName = formData.name.trim();
+      if (!trimmedName) {
+        notifications.show({
+          title: 'Thiếu thông tin',
+          message: 'Vui lòng nhập tên sản phẩm!',
+          color: 'orange',
+        });
+        return;
       }
 
-      const finalImages =
-        formData.images.length > 0 ? formData.images : primaryImage ? [primaryImage] : [];
-      const finalTotalStock =
-        formData.variants.length > 0
-          ? formData.variants.reduce((sum, v) => sum + (Number(v.stock) || 0), 0)
-          : Math.max(0, Number(formData.stock) || 0);
-
-      const payload = {
-        ...formData,
-        product_id: formData.product_id.trim(),
-        name: trimmedName,
-        price: Number(formData.price),
-        stock: finalTotalStock,
-        brand: finalBrand,
-        gender: finalGender,
-        category: finalCategories,
-        sub_category: finalCategories[0] || null,
-        image_url: primaryImage,
-        images: finalImages,
-      };
-
-      const res = await fetch(url, {
-        method,
-        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify(payload),
-      });
-
-      if (res.ok) {
-        const savedProduct = await res.json().catch(() => undefined);
+      if (!formData.price || formData.price <= 0) {
         notifications.show({
-          title: 'Thành công',
-          message: editingProduct ? 'Đã cập nhật sản phẩm!' : 'Đã thêm sản phẩm mới!',
-          color: 'green',
+          title: 'Giá bán chưa hợp lệ',
+          message: 'Vui lòng nhập giá bán sản phẩm lớn hơn 0 VNĐ!',
+          color: 'orange',
         });
-        onSuccess(savedProduct);
-      } else {
-        const errorData = await res.json().catch(() => ({}));
+        return;
+      }
+
+      const primaryImage = (
+        formData.image_url && formData.images.includes(formData.image_url)
+          ? formData.image_url
+          : formData.images[0] || formData.image_url || ''
+      ).trim();
+
+      if (!primaryImage) {
+        notifications.show({
+          title: 'Thiếu hình ảnh',
+          message: 'Vui lòng tải lên hoặc dán link URL ít nhất 1 hình ảnh sản phẩm!',
+          color: 'orange',
+        });
+        return;
+      }
+
+      setLoading(true);
+
+      try {
+        const apiUrl = resolveApiBaseUrl();
+        const url = editingProduct
+          ? `${apiUrl}/products/${editingProduct.product_id}`
+          : `${apiUrl}/products`;
+        const method = editingProduct ? 'PUT' : 'POST';
+
+        const finalGender =
+          selectedGenders.length > 0 ? selectedGenders.join(', ') : formData.gender || 'Unisex';
+        const finalBrand =
+          formData.brand && formData.brand.trim() !== '' ? formData.brand.trim() : null;
+        const defaultSubCats = getSubCategoriesFor(
+          menuSports,
+          formData.sport_type,
+          formData.product_type
+        );
+        const finalCategories =
+          formData.category.length > 0
+            ? formData.category
+            : defaultSubCats.length > 0
+              ? [defaultSubCats[0]]
+              : [];
+        const finalImages =
+          formData.images.length > 0
+            ? [primaryImage, ...formData.images.filter((u) => u !== primaryImage)]
+            : [primaryImage];
+
+        const payload = {
+          ...formData,
+          product_id: formData.product_id.trim(),
+          name: trimmedName,
+          brand: finalBrand,
+          gender: finalGender,
+          category: finalCategories,
+          sub_category: finalCategories[0] || null,
+          image_url: primaryImage,
+          images: finalImages,
+        };
+
+        const res = await fetch(url, {
+          method,
+          headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+          body: JSON.stringify(payload),
+        });
+
+        if (res.ok) {
+          const savedProduct: AdminProductItem | undefined = await res
+            .json()
+            .catch(() => undefined);
+          notifications.show({
+            title: 'Thành công',
+            message: editingProduct ? 'Đã cập nhật sản phẩm!' : 'Đã thêm sản phẩm mới!',
+            color: 'green',
+          });
+          onSuccess(savedProduct);
+        } else {
+          const errorData: ApiErrorResponse = await res.json().catch(() => ({}));
+          notifications.show({
+            title: 'Lỗi',
+            message: errorData.detail || 'Không thể lưu sản phẩm',
+            color: 'red',
+          });
+        }
+      } catch {
         notifications.show({
           title: 'Lỗi',
-          message: errorData.detail || 'Không thể lưu sản phẩm',
+          message: 'Lỗi kết nối tới máy chủ',
           color: 'red',
         });
+      } finally {
+        setLoading(false);
       }
-    } catch {
-      notifications.show({
-        title: 'Lỗi',
-        message: 'Lỗi kết nối tới máy chủ',
-        color: 'red',
-      });
-    } finally {
-      setLoading(false);
-    }
-  };
+    },
+    [formData, editingProduct, selectedGenders, menuSports, onSuccess]
+  );
 
   return {
     formData,
-    setFormData,
     selectedGenders,
-    isPriceFocused,
-    setIsPriceFocused,
-    isStockFocused,
-    setIsStockFocused,
-    hasManualVariantEdit,
-    setHasManualVariantEdit,
     availableBrands,
     availableColors,
     availableShoeSizes,
@@ -467,9 +441,16 @@ export function useProductForm({
     activeSizeCategory,
     setActiveSizeCategory,
     loading,
+    updateField,
     toggleColor,
     toggleSize,
     toggleGender,
+    handleStockChange,
+    handleChangeSport,
+    handleChangeProductType,
+    handleToggleCategory,
+    handleChangeVariants,
+    handleChangeImages,
     handleSubmit,
   };
 }

@@ -928,6 +928,141 @@ export const dictionary: Translations = {
     en: 'Your discount code has been unlocked and is ready to use at checkout.',
   },
   'home.popup.code_label': { vi: 'Mã của bạn:', en: 'Your promo code:' },
+
+  // Visual Search Modal (Tìm kiếm sản phẩm bằng hình ảnh)
+  'visual_search.title': {
+    vi: 'Tìm kiếm sản phẩm bằng hình ảnh',
+    en: 'Visual Product Search',
+  },
+  'visual_search.subtitle': {
+    vi: 'Chụp ảnh trực tiếp, dán ảnh hoặc tải tệp để tìm sản phẩm thể thao tương tự',
+    en: 'Take a photo, paste an image, or upload a file to find similar sports gear',
+  },
+  'visual_search.close_dialog': { vi: 'Đóng hộp thoại', en: 'Close dialog' },
+  'visual_search.close': { vi: 'Đóng', en: 'Close' },
+  'visual_search.capture_now': { vi: 'Chụp ngay', en: 'Capture Now' },
+  'visual_search.cancel': { vi: 'Hủy', en: 'Cancel' },
+  'visual_search.preview_alt': { vi: 'Ảnh tìm kiếm', en: 'Search query image' },
+  'visual_search.click_to_change': { vi: 'Nhấp để đổi ảnh', en: 'Click to change image' },
+  'visual_search.drop_prefix': { vi: 'Kéo thả hoặc', en: 'Drag & drop or' },
+  'visual_search.drop_choose': { vi: 'chọn ảnh', en: 'browse image' },
+  'visual_search.supported_formats': {
+    vi: 'Hỗ trợ JPG, PNG, WEBP hoặc Camera',
+    en: 'Supports JPG, PNG, WEBP or Camera',
+  },
+  'visual_search.camera_live_title': {
+    vi: 'Đang mở Camera trực tiếp',
+    en: 'Live Camera Active',
+  },
+  'visual_search.camera_live_label': {
+    vi: '📷 Đang mở Camera trực tiếp...',
+    en: '📷 Live camera active...',
+  },
+  'visual_search.selected_image_title': { vi: 'Ảnh đã chọn', en: 'Selected image' },
+  'visual_search.default_image_label': {
+    vi: 'Ảnh tìm kiếm sản phẩm',
+    en: 'Product search image',
+  },
+  'visual_search.btn_upload': { vi: 'Chọn tệp ảnh', en: 'Upload File' },
+  'visual_search.btn_upload_title': {
+    vi: 'Chọn tệp ảnh từ máy tính',
+    en: 'Choose an image file from your device',
+  },
+  'visual_search.btn_camera_open': { vi: 'Mở Camera', en: 'Camera' },
+  'visual_search.btn_camera_close': { vi: 'Tắt Camera', en: 'Stop Camera' },
+  'visual_search.btn_camera_open_title': {
+    vi: 'Mở Camera để chụp ảnh trực tiếp',
+    en: 'Open Camera to capture a live photo',
+  },
+  'visual_search.btn_camera_close_title': { vi: 'Tắt camera', en: 'Turn off camera' },
+  'visual_search.btn_paste': { vi: 'Dán ảnh', en: 'Paste Image' },
+  'visual_search.btn_paste_title': {
+    vi: 'Dán ảnh từ bộ nhớ tạm',
+    en: 'Paste an image from clipboard',
+  },
+  'visual_search.samples_heading': {
+    vi: 'Hoặc chọn nhanh ảnh mẫu',
+    en: 'Or try a sample image',
+  },
+  'visual_search.results_title': { vi: 'Sản phẩm tương tự', en: 'Similar Products' },
+  'visual_search.results_count': { vi: 'sản phẩm', en: 'items' },
+  'visual_search.retry': { vi: 'Thử lại', en: 'Retry' },
+  'visual_search.loading_title': {
+    vi: 'Đang tìm kiếm sản phẩm tương tự...',
+    en: 'Searching for similar gear...',
+  },
+  'visual_search.loading_subtitle': {
+    vi: 'Vui lòng chờ trong giây lát',
+    en: 'Please wait a moment',
+  },
+  'visual_search.match_label': { vi: 'Tương đồng', en: 'Match' },
+  'visual_search.default_sport': { vi: 'Thể thao', en: 'Sports' },
+  'visual_search.no_reviews': { vi: 'Chưa có đánh giá', en: 'No reviews yet' },
+  'visual_search.view_detail': { vi: 'Xem chi tiết', en: 'View Details' },
+  'visual_search.empty_title': {
+    vi: 'Không tìm thấy sản phẩm phù hợp với ảnh này.',
+    en: 'No matching products found for this image.',
+  },
+  'visual_search.empty_subtitle': {
+    vi: 'Vui lòng thử tải lên hoặc chọn một ảnh mẫu khác.',
+    en: 'Please try uploading or choosing another sample image.',
+  },
+  'visual_search.clipboard_pasted_name': {
+    vi: 'Ảnh đã dán từ Clipboard',
+    en: 'Image pasted from clipboard',
+  },
+  'visual_search.clipboard_link_name': {
+    vi: 'Ảnh dán từ liên kết',
+    en: 'Image pasted from URL',
+  },
+  'visual_search.notice_pasted_searching': {
+    vi: 'Đã nhận diện ảnh dán! Đang tìm sản phẩm...',
+    en: 'Image detected! Searching for matching gear...',
+  },
+  'visual_search.notice_pasted_short': {
+    vi: 'Đã nhận diện ảnh dán!',
+    en: 'Image detected from clipboard!',
+  },
+  'visual_search.err_server': {
+    vi: 'Không thể kết nối đến hệ thống tìm kiếm ảnh. Vui lòng thử lại sau.',
+    en: 'Unable to connect to the visual search service. Please try again later.',
+  },
+  'visual_search.err_invalid_format': {
+    vi: 'Vui lòng chọn hoặc dán tệp định dạng hình ảnh (.jpg, .png, .webp)',
+    en: 'Please select or paste a valid image file (.jpg, .png, .webp)',
+  },
+  'visual_search.err_file_read': {
+    vi: 'Lỗi khi đọc file ảnh từ máy tính hoặc clipboard.',
+    en: 'Failed to read the image file from your device or clipboard.',
+  },
+  'visual_search.err_camera_unsupported': {
+    vi: 'Trình duyệt của bạn không hỗ trợ tính năng truy cập Camera.',
+    en: 'Your browser does not support camera access.',
+  },
+  'visual_search.err_camera_denied': {
+    vi: 'Bạn đã từ chối cấp quyền Camera. Vui lòng cho phép quyền Camera trong cài đặt trình duyệt.',
+    en: 'Camera permission was denied. Please enable camera access in your browser settings.',
+  },
+  'visual_search.err_camera_not_found': {
+    vi: 'Không tìm thấy thiết bị Camera trên máy của bạn.',
+    en: 'No camera device was found on your system.',
+  },
+  'visual_search.err_camera_open': {
+    vi: 'Không thể mở Camera. Vui lòng kiểm tra lại thiết bị hoặc chọn tệp ảnh.',
+    en: 'Unable to open camera. Please check your device or upload an image file.',
+  },
+  'visual_search.err_camera_starting': {
+    vi: 'Camera đang khởi động, vui lòng chờ 1-2 giây rồi bấm "Chụp ngay".',
+    en: 'Camera is starting up. Please wait 1–2 seconds and tap "Capture Now".',
+  },
+  'visual_search.err_canvas_init': {
+    vi: 'Không thể khởi tạo bộ xử lý hình ảnh chụp.',
+    en: 'Unable to initialize image capture processor.',
+  },
+  'visual_search.err_camera_save': {
+    vi: 'Lỗi khi lưu ảnh từ Camera.',
+    en: 'Failed to capture image from camera.',
+  },
 };
 
 interface LanguageContextType {
