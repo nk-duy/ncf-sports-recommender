@@ -504,6 +504,7 @@ class RecommendationService:
                 if item_scores:
                     candidate_prods = await Product.find({
                         "product_id": {"$in": list(item_scores.keys())},
+                        "is_active": {"$ne": False},
                         "is_hidden": {"$ne": True},
                         "is_deleted": {"$ne": True}
                     }).to_list()
@@ -674,7 +675,7 @@ class RecommendationService:
 
         ncf_similarity_map = self._compute_item_embedding_similarities(current_product_id, exclude_list)
 
-        query = {"is_hidden": {"$ne": True}, "is_deleted": {"$ne": True}}
+        query = {"is_active": {"$ne": False}, "is_hidden": {"$ne": True}, "is_deleted": {"$ne": True}}
         if exclude_list:
             query["product_id"] = {"$nin": exclude_list}
 
@@ -790,7 +791,7 @@ class RecommendationService:
     ) -> List[Product]:
         """Đề xuất thịnh hành đa dạng trải rộng qua các môn thể thao chủ đạo kết hợp trọng số dung hợp"""
         exclude_list = list(exclude_ids or [])
-        query = {"is_hidden": {"$ne": True}, "is_deleted": {"$ne": True}}
+        query = {"is_active": {"$ne": False}, "is_hidden": {"$ne": True}, "is_deleted": {"$ne": True}}
         if exclude_list:
             query["product_id"] = {"$nin": exclude_list}
 
@@ -914,6 +915,7 @@ class RecommendationService:
             item_scores = self._predict_in_memory_ncf(user_to_index[user_id], [])
 
         all_products = await Product.find({
+            "is_active": {"$ne": False},
             "is_hidden": {"$ne": True},
             "is_deleted": {"$ne": True}
         }).to_list()
@@ -1019,6 +1021,7 @@ class RecommendationService:
 
             prods = await Product.find({
                 "product_id": {"$in": recommended_pids},
+                "is_active": {"$ne": False},
                 "is_hidden": {"$ne": True},
                 "is_deleted": {"$ne": True}
             }).to_list()
@@ -1062,6 +1065,7 @@ class RecommendationService:
 
             query = {
                 "product_id": {"$nin": cart_item_ids},
+                "is_active": {"$ne": False},
                 "is_hidden": {"$ne": True},
                 "is_deleted": {"$ne": True}
             }
@@ -1076,6 +1080,7 @@ class RecommendationService:
             if len(unique_acc) < top_k:
                 general_query = {
                     "product_id": {"$nin": cart_item_ids + [p.product_id for p in unique_acc]},
+                    "is_active": {"$ne": False},
                     "is_hidden": {"$ne": True},
                     "is_deleted": {"$ne": True}
                 }

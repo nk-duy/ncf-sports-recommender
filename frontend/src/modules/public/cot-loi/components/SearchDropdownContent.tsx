@@ -3,6 +3,7 @@
 import { Clock, Flame, X, ChevronRight, Search } from 'lucide-react';
 import { AutocompleteProduct } from '../types';
 import { TRENDING_KEYWORDS } from '../hooks/useSearchAutocomplete';
+import { useLanguage } from '@/shared/context/LanguageContext';
 
 interface SearchDropdownContentProps {
   isLiveSearch: boolean;
@@ -33,6 +34,8 @@ export default function SearchDropdownContent({
   onRemoveHistoryItem,
   onClearAllHistory,
 }: SearchDropdownContentProps) {
+  const { t, translateCategory } = useLanguage();
+
   return (
     <div className="absolute top-full left-0 right-0 mt-2 bg-white rounded-2xl shadow-xl border border-slate-100 z-50 overflow-hidden animate-in fade-in zoom-in-95 duration-150">
       {isLiveSearch ? (
@@ -40,9 +43,9 @@ export default function SearchDropdownContent({
           <div className="flex items-center justify-between px-2 pb-2 mb-1 border-b border-slate-100 text-xs">
             <span className="font-bold text-slate-700 flex items-center gap-1.5">
               <Search size={14} className="text-blue-600" />
-              Sản phẩm gợi ý ({results.length})
+              {t('search.suggested_products')} ({results.length})
             </span>
-            {loading && <span className="text-[11px] text-blue-600 font-medium">Đang tìm...</span>}
+            {loading && <span className="text-[11px] text-blue-600 font-medium">{t('search.searching')}</span>}
           </div>
 
           {results.length > 0 ? (
@@ -72,7 +75,7 @@ export default function SearchDropdownContent({
                       <div className="flex items-center gap-2 mt-0.5">
                         {sportBadge && (
                           <span className="text-[10px] bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded font-medium">
-                            {sportBadge}
+                            {translateCategory(sportBadge)}
                           </span>
                         )}
                       </div>
@@ -89,7 +92,7 @@ export default function SearchDropdownContent({
           ) : (
             !loading && (
               <div className="py-6 text-center text-xs text-slate-400">
-                Không tìm thấy sản phẩm nào khớp với &ldquo;{query}&rdquo;
+                {t('search.no_matches')} &ldquo;{query}&rdquo;
               </div>
             )
           )}
@@ -100,7 +103,7 @@ export default function SearchDropdownContent({
               onClick={() => onExecuteSearch(query)}
               className="w-full py-2 px-3 text-center text-xs md:text-sm font-bold text-blue-600 hover:text-white hover:bg-blue-600 rounded-xl transition flex items-center justify-center gap-1.5 cursor-pointer"
             >
-              <span>Xem tất cả kết quả cho &ldquo;{query}&rdquo;</span>
+              <span>{t('search.view_all_results')} &ldquo;{query}&rdquo;</span>
               <ChevronRight size={14} />
             </button>
           </div>
@@ -112,7 +115,7 @@ export default function SearchDropdownContent({
             <div className="flex items-center justify-between pb-2 mb-1.5 border-b border-slate-100 text-xs">
               <span className="font-bold text-slate-700 flex items-center gap-1.5">
                 <Clock size={14} className="text-slate-500" />
-                Lịch sử tìm kiếm
+                {t('search.history_title')}
               </span>
               {history.length > 0 && (
                 <button
@@ -120,7 +123,7 @@ export default function SearchDropdownContent({
                   onClick={onClearAllHistory}
                   className="text-[11px] font-semibold text-slate-400 hover:text-rose-600 transition cursor-pointer"
                 >
-                  Xóa tất cả
+                  {t('search.clear_all')}
                 </button>
               )}
             </div>
@@ -141,7 +144,7 @@ export default function SearchDropdownContent({
                       type="button"
                       onClick={(e) => onRemoveHistoryItem(e, item)}
                       className="p-1 text-slate-300 hover:text-slate-600 hover:bg-slate-200/60 rounded-full transition cursor-pointer opacity-0 group-hover:opacity-100"
-                      title="Xóa"
+                      title={t('search.remove')}
                     >
                       <X size={12} />
                     </button>
@@ -150,7 +153,7 @@ export default function SearchDropdownContent({
               </div>
             ) : (
               <p className="text-xs text-slate-400 py-1.5 italic">
-                Chưa có lịch sử tìm kiếm gần đây
+                {t('search.no_history')}
               </p>
             )}
           </div>
@@ -159,7 +162,7 @@ export default function SearchDropdownContent({
           <div>
             <div className="flex items-center gap-1.5 pb-2 mb-2 text-xs font-bold text-slate-700 border-b border-slate-100">
               <Flame size={14} className="text-amber-500" />
-              <span>Tìm kiếm phổ biến</span>
+              <span>{t('search.popular_title')}</span>
             </div>
             <div className="flex flex-wrap gap-2">
               {TRENDING_KEYWORDS.map((kw) => (
@@ -169,7 +172,7 @@ export default function SearchDropdownContent({
                   onClick={() => onExecuteSearch(kw)}
                   className="rounded-full bg-slate-100 hover:bg-blue-50 hover:text-blue-600 hover:border-blue-200 border border-transparent text-xs font-medium px-3 py-1.5 transition text-slate-700 cursor-pointer flex items-center gap-1"
                 >
-                  <span>{kw}</span>
+                  <span>{translateCategory(kw)}</span>
                 </button>
               ))}
             </div>

@@ -1,5 +1,120 @@
-export type DateRangeKey = 'today' | '7days' | 'thisMonth' | 'allTime';
+export type DateRangeKey = '7d' | '30d' | '12m' | 'all';
 
+export interface DashboardKpis {
+  total_revenue: number;
+  revenue_growth_percent: number | null;
+  gross_profit: number;
+  gross_margin_percent: number;
+  used_fallback_cost_items: number;
+  total_orders: number;
+  valid_orders: number;
+  cancelled_orders: number;
+  cancel_rate_percent: number;
+  pending_orders: number;
+  aov: number;
+  low_stock_count: number;
+  out_of_stock_count: number;
+  critical_stock_count: number;
+  slow_moving_count: number;
+  total_active_products: number;
+  total_users: number;
+}
+
+export interface RevenueProfitPoint {
+  key: string;
+  label: string;
+  revenue: number;
+  gross_profit: number;
+  margin_percent: number;
+  orders: number;
+}
+
+export interface CategoryRevenuePoint {
+  name: string;
+  revenue: number;
+  gross_profit: number;
+  quantity_sold: number;
+  share_percent: number;
+}
+
+export interface TopProductAnalyticsItem {
+  rank: number;
+  product_id: string;
+  name: string;
+  short_name: string;
+  sport_type: string;
+  image_url: string;
+  stock: number;
+  is_active: boolean;
+  quantity_sold: number;
+  revenue: number;
+  gross_profit: number;
+  margin_percent: number;
+}
+
+export interface LowStockAlertItem {
+  product_id: string;
+  name: string;
+  sport_type: string;
+  image_url: string;
+  price: number;
+  import_price: number;
+  stock: number;
+}
+
+export interface SlowMovingAlertItem {
+  product_id: string;
+  name: string;
+  sport_type: string;
+  image_url: string;
+  price: number;
+  import_price: number;
+  stock: number;
+  sold_30d: number;
+  discount_percent: number;
+  inventory_value: number;
+}
+
+export interface ConversionFunnelStep {
+  key: 'view' | 'add_to_cart' | 'purchase' | string;
+  label: string;
+  detail: string;
+  count: number;
+  conversion_from_prev: number;
+  conversion_from_top: number;
+}
+
+export interface ConversionFunnelData {
+  total_interactions_in_range: number;
+  total_interactions_all_time: number;
+  overall_conversion_rate: number;
+  raw_breakdown: {
+    view: number;
+    click: number;
+    add_to_cart: number;
+    wishlist: number;
+    purchase_interactions: number;
+    valid_orders: number;
+  };
+  steps: ConversionFunnelStep[];
+}
+
+export interface DashboardAnalyticsResponse {
+  range: DateRangeKey;
+  granularity: 'day' | 'month';
+  generated_at: string;
+  kpis: DashboardKpis;
+  revenue_profit_series: RevenueProfitPoint[];
+  category_revenue: CategoryRevenuePoint[];
+  top_products: TopProductAnalyticsItem[];
+  inventory_alerts: {
+    low_stock: LowStockAlertItem[];
+    slow_moving: SlowMovingAlertItem[];
+  };
+  conversion_funnel: ConversionFunnelData;
+}
+
+// Giữ lại các kiểu tương thích cho các component phụ cũ nếu còn tham chiếu
 export type ChartViewMode = 'revenue' | 'orders';
 
 export interface DashboardProduct {
@@ -119,6 +234,7 @@ export interface AiTrainingStatus {
 export interface DatasetSummary {
   num_users: number;
   num_items: number;
+  positive_pairs?: number;
   total_interactions: number;
   train_samples: number;
   test_instances: number;
@@ -137,6 +253,7 @@ export interface ModelHyperparameters {
   epochs: number;
   batch_size: number;
   inference_latency_ms: number;
+  random_seed?: number;
 }
 
 export interface ModelEvaluationSummary {
@@ -145,7 +262,12 @@ export interface ModelEvaluationSummary {
   ndcg_at_8: number;
   hr_at_10: number;
   ndcg_at_10: number;
+  pure_ncf_hr_at_8?: number;
+  pure_ncf_ndcg_at_8?: number;
+  pure_ncf_hr_at_10?: number;
+  pure_ncf_ndcg_at_10?: number;
   inference_latency_ms: number;
+  evaluation_protocol?: string;
 }
 
 export interface EpochMetricPoint {
@@ -155,6 +277,8 @@ export interface EpochMetricPoint {
   ndcg_at_8: number;
   hr_at_10?: number;
   ndcg_at_10?: number;
+  pure_hr_at_8?: number;
+  pure_ndcg_at_8?: number;
 }
 
 export interface BenchmarkComparisonRow {
@@ -163,7 +287,12 @@ export interface BenchmarkComparisonRow {
   description: string;
   hr_at_8: number;
   ndcg_at_8: number;
+  hr_at_10?: number;
+  ndcg_at_10?: number;
   bce_loss: number;
+  latency_ms?: number;
+  pure_hr_at_8?: number;
+  pure_ndcg_at_8?: number;
   is_best?: boolean;
 }
 

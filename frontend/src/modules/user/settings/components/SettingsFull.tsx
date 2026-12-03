@@ -12,7 +12,7 @@ import {
   RefreshCw,
   CheckCheck,
 } from "lucide-react";
-import { useAuthStore, type User } from "@/shared/store/authStore";
+import { useAuthStore, getUserInitials, type User } from "@/shared/store/authStore";
 import { SETTINGS_NAV_TABS, type SettingsTab } from "../types";
 import { useUserSettings, vnLocations } from "../hooks/useUserSettings";
 import ProfileInfoSection from "./ProfileInfoSection";
@@ -21,49 +21,57 @@ import SportsProfileSection from "./SportsProfileSection";
 import SecurityPasswordSection from "./SecurityPasswordSection";
 
 function renderTabIcon(id: SettingsTab, isActive: boolean) {
-  if (id === "profile") return <UserIcon size={18} />;
-  if (id === "address") return <MapPin size={18} />;
-  if (id === "security") return <Lock size={18} />;
-  return <Brain size={18} className={isActive ? "text-white" : "text-green-600"} />;
+  if (id === "profile") return <UserIcon size={16} className="shrink-0" />;
+  if (id === "address") return <MapPin size={16} className="shrink-0" />;
+  if (id === "security") return <Lock size={16} className="shrink-0" />;
+  return <Brain size={16} className={`shrink-0 ${isActive ? "text-blue-600" : "text-emerald-600"}`} />;
 }
 
 function SettingsFormContent({ currentUser }: { currentUser: User | null }) {
   const [activeTab, setActiveTab] = useState<SettingsTab>("profile");
   const s = useUserSettings(currentUser);
-  const initials = (s.fullName || currentUser?.username || "Tài khoản").substring(0, 2).toUpperCase();
+  const initials = getUserInitials({
+    full_name: s.fullName,
+    username: currentUser?.username,
+  });
 
   return (
-    <div className="flex flex-col gap-6">
-      <div className="bg-white rounded-xl p-6 shadow-sm flex flex-col gap-1 border border-gray-100">
-        <div className="flex items-center gap-3">
-          <SlidersHorizontal className="text-blue-600" size={28} />
-          <h1 className="text-2xl md:text-3xl text-gray-900 font-bold">Cài đặt tài khoản</h1>
+    <div className="flex flex-col gap-5">
+      {/* Thẻ Header + Thanh Tab gộp chung đồng nhất với /tai-khoan/orders */}
+      <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
+        <div className="p-5 border-b border-gray-100">
+          <h1 className="text-xl font-bold text-gray-900 tracking-tight flex items-center gap-2.5">
+            <SlidersHorizontal className="text-blue-600 shrink-0" size={20} />
+            <span className="truncate">Cài đặt tài khoản</span>
+          </h1>
+          <p className="text-sm text-gray-500 mt-0.5 truncate">
+            Quản lý thông tin cá nhân, sổ địa chỉ giao hàng và cấu hình bảo mật tài khoản.
+          </p>
         </div>
-        <p className="text-base text-gray-500">
-          Quản lý thông tin cá nhân, địa chỉ giao hàng và cấu hình bảo mật tài khoản
-        </p>
-      </div>
 
-      <div className="bg-white rounded-xl p-1.5 shadow-sm border border-gray-100 flex items-center gap-1 overflow-x-auto hide-scrollbar">
-        {SETTINGS_NAV_TABS.map((tab) => {
-          const isActive = activeTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => {
-                setActiveTab(tab.id);
-                document.getElementById(tab.targetId)?.scrollIntoView({ behavior: "smooth", block: "start" });
-              }}
-              className={`px-4 py-2 rounded-lg text-sm font-semibold whitespace-nowrap transition-colors flex items-center gap-2 ${
-                isActive ? "bg-blue-600 text-white shadow-sm" : "text-gray-700 hover:bg-gray-100"
-              }`}
-            >
-              {renderTabIcon(tab.id, isActive)}
-              {tab.label}
-            </button>
-          );
-        })}
+        <div className="flex px-5 overflow-x-auto hide-scrollbar gap-5">
+          {SETTINGS_NAV_TABS.map((tab) => {
+            const isActive = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => {
+                  setActiveTab(tab.id);
+                  document.getElementById(tab.targetId)?.scrollIntoView({ behavior: "smooth", block: "start" });
+                }}
+                className={`py-3 text-sm font-medium whitespace-nowrap border-b-2 transition-colors flex items-center gap-2 cursor-pointer ${
+                  isActive
+                    ? "border-blue-600 text-blue-600 font-semibold"
+                    : "border-transparent text-gray-500 hover:text-gray-900"
+                }`}
+              >
+                {renderTabIcon(tab.id, isActive)}
+                <span>{tab.label}</span>
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       <div id="profile-section" className="bg-white rounded-xl p-6 md:p-8 shadow-sm border border-gray-100 flex flex-col gap-6">

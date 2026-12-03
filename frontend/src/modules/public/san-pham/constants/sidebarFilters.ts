@@ -36,10 +36,10 @@ export const APPAREL_SIZES = ['S', 'M', 'L', 'XL', '2XL', '3XL'];
 export const EQUIPMENT_SIZES = ['Tiêu chuẩn', 'Freesize', '3U', '4U', 'Size 4', 'Size 5', 'S/M', 'L/XL'];
 
 export const PRICE_RANGES = [
-  { label: 'Tất cả mức giá', min: '', max: '' },
-  { label: 'Dưới 1.000.000đ', min: '', max: '1000000' },
-  { label: '1.000.000đ - 2.500.000đ', min: '1000000', max: '2500000' },
-  { label: 'Trên 2.500.000đ', min: '2500000', max: '' },
+  { label: 'Tất cả mức giá', labelKey: 'filter.price_all', min: '', max: '' },
+  { label: 'Dưới 1.000.000đ', labelKey: 'filter.price_under_1m', min: '', max: '1000000' },
+  { label: '1.000.000đ - 2.500.000đ', labelKey: 'filter.price_1m_2_5m', min: '1000000', max: '2500000' },
+  { label: 'Trên 2.500.000đ', labelKey: 'filter.price_over_2_5m', min: '2500000', max: '' },
 ];
 
 export interface FilterColorOption {
@@ -86,20 +86,50 @@ export function resolveSizeFilterContext(
   const showQuickSizeTabs = !isShoesContext && !isApparelContext && !isEquipmentContext;
 
   if (isApparelContext && !isShoesContext) {
-    return { displayedSizes: APPAREL_SIZES, sizeLabel: 'Kích thước Quần áo (Size Á/Âu)', showQuickSizeTabs };
+    return {
+      displayedSizes: APPAREL_SIZES,
+      sizeLabel: 'Kích thước Quần áo (Size Á/Âu)',
+      sizeLabelKey: 'filter.size_apparel_full',
+      showQuickSizeTabs,
+    };
   }
   if (isEquipmentContext && !isShoesContext && !isApparelContext) {
-    return { displayedSizes: EQUIPMENT_SIZES, sizeLabel: 'Kích thước Phụ kiện & Thiết bị', showQuickSizeTabs };
+    return {
+      displayedSizes: EQUIPMENT_SIZES,
+      sizeLabel: 'Kích thước Phụ kiện & Thiết bị',
+      sizeLabelKey: 'filter.size_equipment',
+      showQuickSizeTabs,
+    };
   }
   if (showQuickSizeTabs) {
     if (activeSizeTab === 'apparel') {
-      return { displayedSizes: APPAREL_SIZES, sizeLabel: 'Kích thước Quần áo', showQuickSizeTabs };
+      return {
+        displayedSizes: APPAREL_SIZES,
+        sizeLabel: 'Kích thước Quần áo',
+        sizeLabelKey: 'filter.size_apparel',
+        showQuickSizeTabs,
+      };
     }
     if (activeSizeTab === 'equipment') {
-      return { displayedSizes: EQUIPMENT_SIZES, sizeLabel: 'Kích thước Phụ kiện & Thiết bị', showQuickSizeTabs };
+      return {
+        displayedSizes: EQUIPMENT_SIZES,
+        sizeLabel: 'Kích thước Phụ kiện & Thiết bị',
+        sizeLabelKey: 'filter.size_equipment',
+        showQuickSizeTabs,
+      };
     }
-    return { displayedSizes: SHOE_SIZES, sizeLabel: 'Kích thước Giày dép', showQuickSizeTabs };
+    return {
+      displayedSizes: SHOE_SIZES,
+      sizeLabel: 'Kích thước Giày dép',
+      sizeLabelKey: 'filter.size_shoes',
+      showQuickSizeTabs,
+    };
   }
 
-  return { displayedSizes: SHOE_SIZES, sizeLabel: 'Kích thước Giày (Size EU)', showQuickSizeTabs };
+  return {
+    displayedSizes: SHOE_SIZES,
+    sizeLabel: 'Kích thước Giày (Size EU)',
+    sizeLabelKey: 'filter.size_shoes_eu',
+    showQuickSizeTabs,
+  };
 }

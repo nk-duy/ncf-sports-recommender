@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { Phone, Mail, MapPin } from 'lucide-react';
 import { useLanguage } from '@/shared/context/LanguageContext';
 
@@ -8,7 +9,13 @@ const SPORT_FALLBACK_IMG =
   'https://images.unsplash.com/photo-1517649763962-0c623066013b?auto=format&fit=crop&w=400&q=80';
 
 export default function Footer() {
-  const { t } = useLanguage();
+  const pathname = usePathname();
+  const { t, translateSport } = useLanguage();
+
+  // Ẩn Footer trên phân hệ Tài khoản (/tai-khoan/*) để tránh thanh cuộn ngoài lồng với 2 vùng cuộn độc lập
+  if (pathname?.startsWith('/tai-khoan')) {
+    return null;
+  }
 
   return (
     <footer className="bg-gray-900 text-gray-300">
@@ -99,10 +106,10 @@ export default function Footer() {
             </h3>
             <ul className="space-y-3 text-sm">
               {[
-                { label: 'Pickleball', href: '/san-pham?sport_type=Pickleball' },
-                { label: 'Cầu lông (Badminton)', href: '/san-pham?sport_type=Cầu lông' },
-                { label: 'Bóng chuyền (Volleyball)', href: '/san-pham?sport_type=Bóng chuyền' },
-                { label: 'Chạy bộ (Running)', href: '/san-pham?sport_type=Chạy bộ' },
+                { label: translateSport('Pickleball'), href: '/san-pham?sport_type=Pickleball' },
+                { label: translateSport('Cầu lông'), href: '/san-pham?sport_type=Cầu lông' },
+                { label: translateSport('Bóng chuyền'), href: '/san-pham?sport_type=Bóng chuyền' },
+                { label: translateSport('Chạy bộ'), href: '/san-pham?sport_type=Chạy bộ' },
                 { label: t('footer.special_sale'), href: '/khuyen-mai' },
               ].map((item) => (
                 <li key={item.label}>

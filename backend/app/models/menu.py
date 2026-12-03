@@ -1,6 +1,7 @@
-from beanie import Document
-from pydantic import BaseModel, Field
 from typing import List, Optional
+
+from beanie import Document
+from pydantic import BaseModel
 
 class MegaMenuCategory(BaseModel):
     category: str

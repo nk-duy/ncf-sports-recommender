@@ -13,11 +13,14 @@ import {
 } from '../constants/sidebarFilters';
 import SidebarCheckboxGroup from './SidebarCheckboxGroup';
 import SidebarSizePriceColor from './SidebarSizePriceColor';
+import { useLanguage } from '@/shared/context/LanguageContext';
+import { translateGenderDisplay } from '@/shared/lib/catalogI18n';
 
 export default function ProductsSidebar() {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const { language, t, translateSport, translateProductType } = useLanguage();
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
 
   const currentCategory = searchParams.get('category') || '';
@@ -90,7 +93,7 @@ export default function ProductsSidebar() {
     router.push(pathname);
   };
 
-  const { displayedSizes, sizeLabel, showQuickSizeTabs } = resolveSizeFilterContext(
+  const { displayedSizes, sizeLabel, sizeLabelKey, showQuickSizeTabs } = resolveSizeFilterContext(
     currentProductTypes,
     currentCategory,
     activeSizeTab
@@ -109,35 +112,38 @@ export default function ProductsSidebar() {
   const renderFilterContent = () => (
     <>
       <SidebarCheckboxGroup
-        title="Môn thể thao"
+        title={t('filter.sports', 'Môn thể thao')}
         options={SPORT_TYPES}
         selectedValues={currentSportTypes}
         onToggle={(val) => toggleArrayParam('sport_type', val, currentSportTypes)}
+        getOptionLabel={translateSport}
       />
 
       <SidebarCheckboxGroup
-        title="Loại sản phẩm"
+        title={t('filter.product_types', 'Loại sản phẩm')}
         options={PRODUCT_TYPES}
         selectedValues={currentProductTypes}
         onToggle={(val) => toggleArrayParam('product_type', val, currentProductTypes)}
+        getOptionLabel={translateProductType}
       />
 
       <SidebarCheckboxGroup
-        title="Thương hiệu"
+        title={t('filter.brands', 'Thương hiệu')}
         options={BRANDS}
         selectedValues={currentBrands}
         onToggle={(val) => toggleArrayParam('brand', val, currentBrands)}
       />
 
       <SidebarCheckboxGroup
-        title="Giới tính"
+        title={t('filter.gender', 'Giới tính')}
         options={GENDERS}
         selectedValues={currentGenders}
         onToggle={(val) => toggleArrayParam('gender', val, currentGenders)}
+        getOptionLabel={(g) => translateGenderDisplay(g, language)}
       />
 
       <SidebarSizePriceColor
-        sizeLabel={sizeLabel}
+        sizeLabel={t(sizeLabelKey, sizeLabel)}
         showQuickSizeTabs={showQuickSizeTabs}
         activeSizeTab={activeSizeTab}
         onChangeSizeTab={setActiveSizeTab}
@@ -164,7 +170,7 @@ export default function ProductsSidebar() {
             className="flex-1 flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-xs shadow-blue-500/20 transition cursor-pointer"
           >
             <SlidersHorizontal size={15} />
-            <span>Bộ lọc &amp; Sắp xếp</span>
+            <span>{t('filter.mobile_trigger', 'Bộ lọc & Sắp xếp')}</span>
             {totalSelectedFilters > 0 && (
               <span className="ml-1 bg-white text-blue-700 text-[10px] font-black px-1.5 py-0.2 rounded-full">
                 {totalSelectedFilters}
@@ -178,7 +184,7 @@ export default function ProductsSidebar() {
               onClick={clearAll}
               className="py-2.5 px-3 rounded-xl border border-gray-200 text-gray-600 hover:text-red-600 hover:border-red-200 text-xs font-semibold transition cursor-pointer"
             >
-              Xóa lọc
+              {t('filter.clear_short', 'Xóa lọc')}
             </button>
           )}
         </div>
@@ -196,7 +202,9 @@ export default function ProductsSidebar() {
             <div className="h-14 flex items-center justify-between px-5 border-b border-gray-100 bg-gray-50/70 shrink-0">
               <div className="flex items-center gap-2">
                 <Filter size={18} className="text-blue-600" />
-                <h3 className="font-bold text-gray-900 text-sm">Bộ Lọc Sản Phẩm</h3>
+                <h3 className="font-bold text-gray-900 text-sm">
+                  {t('filter.title', 'Bộ Lọc Sản Phẩm')}
+                </h3>
                 {totalSelectedFilters > 0 && (
                   <span className="text-[10px] font-bold text-white bg-blue-600 px-2 py-0.5 rounded-full">
                     {totalSelectedFilters}
@@ -225,7 +233,7 @@ export default function ProductsSidebar() {
                   onClick={clearAll}
                   className="w-1/3 py-2.5 rounded-xl border border-gray-200 text-gray-700 font-bold text-xs hover:bg-gray-100 transition cursor-pointer"
                 >
-                  Xóa tất cả
+                  {t('filter.clear_all', 'Xóa tất cả')}
                 </button>
               )}
               <button
@@ -234,7 +242,7 @@ export default function ProductsSidebar() {
                 className="flex-1 py-2.5 rounded-xl bg-blue-600 text-white font-bold text-xs hover:bg-blue-700 transition flex items-center justify-center gap-1.5 shadow-xs shadow-blue-500/20 cursor-pointer"
               >
                 <Check size={14} />
-                <span>Xem kết quả</span>
+                <span>{t('filter.view_results', 'Xem kết quả')}</span>
               </button>
             </div>
           </div>
@@ -246,7 +254,7 @@ export default function ProductsSidebar() {
         <div className="flex items-center justify-between mb-6 pb-4 border-b border-gray-100">
           <h2 className="font-bold text-gray-900 flex items-center gap-2">
             <Filter className="w-5 h-5 text-blue-600" />
-            <span>Bộ Lọc Sản Phẩm</span>
+            <span>{t('filter.title', 'Bộ Lọc Sản Phẩm')}</span>
             {totalSelectedFilters > 0 && (
               <span className="text-[11px] font-bold text-white bg-blue-600 px-2 py-0.5 rounded-full">
                 {totalSelectedFilters}
@@ -255,7 +263,7 @@ export default function ProductsSidebar() {
           </h2>
           {totalSelectedFilters > 0 && (
             <button onClick={clearAll} className="text-xs text-blue-600 font-semibold hover:underline cursor-pointer">
-              Xóa tất cả
+              {t('filter.clear_all', 'Xóa tất cả')}
             </button>
           )}
         </div>

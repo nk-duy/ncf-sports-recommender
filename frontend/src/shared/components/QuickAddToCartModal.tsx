@@ -10,6 +10,7 @@ import {
   SPORTS_FALLBACK_IMAGE,
   computeAvailableColors,
   computeAvailableSizes,
+  resolvePreferredSize,
 } from './quick-add/quickAddHelpers';
 import QuickAddVariantSelector from './quick-add/QuickAddVariantSelector';
 
@@ -26,6 +27,7 @@ export interface QuickAddProduct {
   category?: string[];
   product_type?: string;
   sport_type?: string;
+  preferred_size?: string;
   variants?: Array<{ size?: string; color?: string; stock?: number; sku?: string }>;
 }
 
@@ -48,7 +50,7 @@ function QuickAddModalDialog({
   const availableColors = useMemo(() => computeAvailableColors(product), [product]);
 
   const [selectedSize, setSelectedSize] = useState<string>(() =>
-    availableSizes.length === 1 ? availableSizes[0] : ''
+    resolvePreferredSize(availableSizes, product.preferred_size)
   );
   const [selectedColor, setSelectedColor] = useState<string>(() =>
     availableColors.length === 1 ? availableColors[0] : ''
@@ -220,7 +222,7 @@ export default function QuickAddToCartModal({
 
   return (
     <QuickAddModalDialog
-      key={product.product_id}
+      key={`${product.product_id}-${product.preferred_size || ''}`}
       product={product}
       onClose={onClose}
     />

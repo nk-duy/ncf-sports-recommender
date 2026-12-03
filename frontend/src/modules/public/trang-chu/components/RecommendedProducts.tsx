@@ -4,17 +4,19 @@ import Link from "next/link";
 import { ArrowRight, Package, RotateCw } from "lucide-react";
 import QuickAddToCartModal from "@/shared/components/QuickAddToCartModal";
 import AiXRayToggle from "@/shared/components/AiXRayToggle";
+import { useLanguage } from "@/shared/context/LanguageContext";
 import { useHomeRecommendations } from "../hooks/useHomeRecommendations";
 import HomeRecommendationCard from "./HomeRecommendationCard";
 
 const CATEGORY_TABS = [
-  { id: "all", label: "Tất cả" },
-  { id: "equipment", label: "Dụng cụ" },
-  { id: "shoes", label: "Giày dép" },
-  { id: "clothes", label: "Quần áo" },
+  { id: "all", labelKey: "home.rec.tab_all" },
+  { id: "equipment", labelKey: "home.rec.tab_equipment" },
+  { id: "shoes", labelKey: "home.rec.tab_shoes" },
+  { id: "clothes", labelKey: "home.rec.tab_clothes" },
 ];
 
 export default function RecommendedProducts() {
+  const { t } = useLanguage();
   const {
     user,
     isAuthenticated,
@@ -44,14 +46,15 @@ export default function RecommendedProducts() {
             <h2 className="text-lg sm:text-2xl font-bold text-slate-900 break-words">
               {mounted && isAuthenticated && user ? (
                 <>
-                  Gợi ý cho bạn: <span className="text-blue-600">{user.full_name || "Khách hàng"}</span>
+                  {t("home.rec.title_for_user")}{" "}
+                  <span className="text-blue-600">{user.full_name || t("header.role_customer")}</span>
                 </>
               ) : (
-                <>Gợi ý dành cho bạn</>
+                <>{t("home.rec.title_guest")}</>
               )}
             </h2>
             <p className="text-xs sm:text-sm text-slate-500 mt-1">
-              Các sản phẩm được chọn lọc phù hợp với sở thích thể thao của bạn.
+              {t("home.rec.subtitle")}
             </p>
           </div>
 
@@ -68,7 +71,7 @@ export default function RecommendedProducts() {
                       : "text-slate-600 hover:text-slate-900"
                   }`}
                 >
-                  {tab.label}
+                  {t(tab.labelKey)}
                 </button>
               ))}
             </div>
@@ -80,10 +83,10 @@ export default function RecommendedProducts() {
                 onClick={handleRefresh}
                 disabled={isRefreshing || loading}
                 className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 text-[11px] sm:text-xs font-semibold whitespace-nowrap transition-all shadow-xs cursor-pointer disabled:opacity-50 shrink-0"
-                title="Đổi danh sách gợi ý khác"
+                title={t("home.rec.refresh_title")}
               >
                 <RotateCw className={`w-3.5 h-3.5 ${isRefreshing ? "animate-spin text-blue-600" : "text-slate-500"}`} />
-                <span>{isRefreshing ? "Đang tải..." : "Đổi gợi ý"}</span>
+                <span>{isRefreshing ? t("home.rec.refreshing") : t("home.rec.refresh")}</span>
               </button>
             </div>
           </div>
@@ -104,12 +107,12 @@ export default function RecommendedProducts() {
         ) : filteredProducts.length === 0 ? (
           <div className="py-16 text-center text-slate-400 space-y-3">
             <Package className="w-12 h-12 text-slate-300 mx-auto" />
-            <p className="text-sm">Không có sản phẩm nào trong phân mục này.</p>
+            <p className="text-sm">{t("home.rec.empty")}</p>
             <button
               onClick={() => setActiveCategoryTab("all")}
               className="text-xs font-bold text-blue-600 hover:underline"
             >
-              Xem tất cả gợi ý
+              {t("rec.empty.reset_cta")}
             </button>
           </div>
         ) : (
@@ -135,7 +138,7 @@ export default function RecommendedProducts() {
             href="/goi-y"
             className="inline-flex items-center gap-1.5 text-blue-600 hover:text-blue-700 font-bold uppercase tracking-wider transition-colors shrink-0"
           >
-            Xem tất cả sản phẩm gợi ý
+            {t("home.rec.view_all")}
             <ArrowRight className="w-3.5 h-3.5" />
           </Link>
         </div>

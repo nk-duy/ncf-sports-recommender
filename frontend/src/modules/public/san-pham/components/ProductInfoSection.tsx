@@ -130,6 +130,7 @@ export default function ProductInfoSection({
       : productStock;
 
   const inStock = effectiveStock > 0;
+  const safeQuantity = effectiveStock > 0 ? Math.min(Math.max(1, quantity), effectiveStock) : 1;
   const isWishlistedProduct = isWishlisted(product.product_id);
 
   const validateSelection = (): boolean => {
@@ -170,7 +171,7 @@ export default function ProductInfoSection({
       .filter((i) => i.product_id === product.product_id)
       .reduce((sum, i) => sum + i.quantity, 0);
 
-    if (sameVariantInCart + quantity > effectiveStock) {
+    if (sameVariantInCart + safeQuantity > effectiveStock) {
       const remainingVariant = Math.max(0, effectiveStock - sameVariantInCart);
       setErrorMsg(
         remainingVariant > 0
@@ -185,7 +186,7 @@ export default function ProductInfoSection({
       return false;
     }
 
-    if (totalSameProductInCart + quantity > productStock) {
+    if (totalSameProductInCart + safeQuantity > productStock) {
       const remainingTotal = Math.max(0, productStock - totalSameProductInCart);
       setErrorMsg(
         remainingTotal > 0
@@ -209,7 +210,7 @@ export default function ProductInfoSection({
     name: product.name,
     price: product.discount_percent ? product.price * (1 - product.discount_percent / 100) : product.price,
     image_url: product.image_url,
-    quantity,
+    quantity: safeQuantity,
     size: selectedSize,
     color: selectedColor,
     stock: effectiveStock,
@@ -253,12 +254,20 @@ export default function ProductInfoSection({
         onOpenSizeGuide={onOpenSizeGuide}
         getSizeStock={getSizeStock}
         hasVariants={activeVariants.length > 0}
-        quantity={quantity}
+        quantity={safeQuantity}
         effectiveStock={effectiveStock}
-        onDecrementQuantity={() => setQuantity(Math.max(1, quantity - 1))}
+        onChangeQuantity={(nextQty) => {
+          setQuantity(nextQty);
+          setErrorMsg('');
+        }}
+        onDecrementQuantity={() => {
+          setQuantity(Math.max(1, safeQuantity - 1));
+          setErrorMsg('');
+        }}
         onIncrementQuantity={() => {
-          if (quantity < effectiveStock) {
-            setQuantity(quantity + 1);
+          if (safeQuantity < effectiveStock) {
+            setQuantity(safeQuantity + 1);
+            setErrorMsg('');
           } else {
             setErrorMsg(`Rất tiếc, phân loại này chỉ còn ${effectiveStock} sản phẩm trong kho!`);
           }

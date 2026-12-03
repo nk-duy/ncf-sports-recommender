@@ -1,17 +1,22 @@
-from motor.motor_asyncio import AsyncIOMotorClient
+import logging
+
 from beanie import init_beanie
+from motor.motor_asyncio import AsyncIOMotorClient
+
 from app.core.config import settings
-from app.models.product import Product
-from app.models.user import User
-from app.models.interaction import Interaction
-from app.models.order import Order
-from app.models.voucher import Voucher
-from app.models.review import Review
-from app.models.banner import Banner
-from app.models.menu import MegaMenu
 from app.models.attribute import ProductAttributes
-from app.models.recommendation_impression import RecommendationImpression
+from app.models.banner import Banner
+from app.models.interaction import Interaction
+from app.models.menu import MegaMenu
 from app.models.notification import Notification
+from app.models.order import Order
+from app.models.product import Product
+from app.models.recommendation_impression import RecommendationImpression
+from app.models.review import Review
+from app.models.user import User
+from app.models.voucher import Voucher
+
+logger = logging.getLogger(__name__)
 
 _client = None
 _db = None
@@ -49,15 +54,12 @@ async def init_db():
             ]
         )
     except Exception as e:
-        print(f"\n=======================================================")
-        print(f"[LỖI KẾT NỐI MONGODB] Không thể kết nối tới: {settings.MONGODB_URI}")
-        print(f"Chi tiết: {e}")
-        print("Cách khắc phục:")
-        print("1. Kiểm tra tiến trình MongoDB đã được khởi động chưa:")
-        print("   mongod --dbpath D:\\MongoDB\\data")
-        print("   hoặc bật service MongoDB trong Windows Services: Start-Service MongoDB")
-        print("2. Đảm bảo cổng 27017 không bị tường lửa chặn hoặc xung đột")
-        print(f"=======================================================\n")
+        logger.error(
+            "[LỖI KẾT NỐI MONGODB] Không thể kết nối tới %s | Chi tiết: %s | "
+            "Hãy kiểm tra dịch vụ MongoDB (cổng 27017) đã được khởi động trước khi chạy Backend.",
+            settings.MONGODB_URI,
+            e,
+        )
         raise e
 
 

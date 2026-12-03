@@ -1,11 +1,10 @@
-from typing import List
-from fastapi import APIRouter, HTTPException, Depends
-from bson import ObjectId
 from beanie import PydanticObjectId
+from bson import ObjectId
+from fastapi import APIRouter, Depends, HTTPException
 
-from app.models.voucher import Voucher
-from app.models.user import User
 from app.api.deps import get_current_admin_user
+from app.models.user import User
+from app.models.voucher import Voucher
 from app.schemas.voucher import VoucherCreate, VoucherUpdate
 
 router = APIRouter()

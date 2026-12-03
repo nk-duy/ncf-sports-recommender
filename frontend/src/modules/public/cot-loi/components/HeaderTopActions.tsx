@@ -3,10 +3,11 @@
 import { useState, useRef, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Globe, ChevronDown, User, ShoppingBag, Heart, Settings, LogOut } from 'lucide-react';
+import { ChevronDown, User, ShoppingBag, ShoppingCart, Heart, Settings, LogOut, Globe } from 'lucide-react';
 import { useCartStore } from '@/shared/store/cartStore';
 import { useAuthStore, getUserInitials } from '@/shared/store/authStore';
 import { useLanguage } from '@/shared/context/LanguageContext';
+import { translateTierDisplay } from '@/shared/lib/catalogI18n';
 import NotificationBellDropdown from './NotificationBellDropdown';
 import AiXRayToggle from '@/shared/components/AiXRayToggle';
 
@@ -19,9 +20,10 @@ export default function HeaderTopActions({ mounted }: HeaderTopActionsProps) {
   const { getTotalItems } = useCartStore();
   const { user, isAuthenticated, isAdmin } = useAuthStore();
   const { language, setLanguage, t } = useLanguage();
-  const [showLangMenu, setShowLangMenu] = useState(false);
   const [showUserDropdown, setShowUserDropdown] = useState(false);
   const userMenuRef = useRef<HTMLDivElement>(null);
+
+  const totalCartItems = mounted ? getTotalItems() : 0;
 
   // Đóng dropdown tài khoản khi click ra ngoài
   useEffect(() => {
@@ -39,97 +41,122 @@ export default function HeaderTopActions({ mounted }: HeaderTopActionsProps) {
   }, [showUserDropdown]);
 
   return (
-    <div className="flex items-center gap-1.5 sm:gap-3 md:gap-4 flex-shrink-0">
-      {/* Nút bật/tắt AI X-Ray */}
+    <div className="flex items-center gap-1 sm:gap-2 flex-shrink-0">
+      {/* Nút bật/tắt AI X-Ray gọn nhẹ */}
       <AiXRayToggle size="sm" className="shrink-0" />
 
-      {/* Nút Chuyển đổi Ngôn ngữ */}
-      <div className="relative hidden lg:block">
+      {/* Nút chuyển đổi ngôn ngữ VI / EN đặt chung hàng với Thông báo & Giỏ hàng (luôn cố định theo Sticky Header) */}
+      <button
+        type="button"
+        onClick={() => setLanguage(language === 'vi' ? 'en' : 'vi')}
+        title={t('header.switch_language')}
+        aria-label={t('header.switch_language')}
+        className="sm:hidden inline-flex items-center justify-center h-7 px-2 rounded-full bg-slate-100 hover:bg-slate-200/80 border border-slate-200/90 text-[10px] font-bold text-blue-700 transition-colors shrink-0 cursor-pointer"
+      >
+        {language.toUpperCase()}
+      </button>
+
+      <div
+        role="group"
+        aria-label={t('header.switch_language')}
+        className="hidden sm:inline-flex items-center h-8 p-0.5 rounded-full bg-slate-100/90 border border-slate-200/90 shrink-0"
+      >
+        <Globe size={13} className="text-slate-400 ml-1.5 mr-1 hidden lg:inline shrink-0" />
         <button
           type="button"
-          onClick={() => setShowLangMenu(!showLangMenu)}
-          className="flex items-center gap-1.5 px-2.5 py-2 rounded-xl text-xs font-bold text-gray-700 hover:text-blue-600 hover:bg-gray-50 border border-gray-200 transition"
-          title="Chuyển đổi ngôn ngữ"
+          onClick={() => setLanguage('vi')}
+          aria-pressed={language === 'vi'}
+          title="Tiếng Việt"
+          className={`h-full px-2 rounded-full inline-flex items-center justify-center text-[11px] leading-none transition-all cursor-pointer ${
+            language === 'vi'
+              ? 'bg-white text-blue-600 font-bold shadow-2xs'
+              : 'text-slate-500 hover:text-slate-800 font-semibold'
+          }`}
         >
-          <Globe size={15} className="text-blue-600 shrink-0" />
-          <span>{language === 'vi' ? 'VI' : 'EN'}</span>
-          <ChevronDown size={12} className="text-gray-400" />
+          VI
         </button>
-
-        {showLangMenu && (
-          <div className="absolute right-0 top-full mt-2 w-36 bg-white rounded-xl shadow-xl border border-gray-100 py-1.5 z-50 animate-in fade-in zoom-in-95 duration-150">
-            <button
-              type="button"
-              onClick={() => {
-                setLanguage('vi');
-                setShowLangMenu(false);
-              }}
-              className={`w-full text-left px-3 py-2 text-xs font-medium hover:bg-blue-50 hover:text-blue-600 transition flex items-center gap-2 ${
-                language === 'vi' ? 'text-blue-600 font-bold bg-blue-50/50' : 'text-gray-700'
-              }`}
-            >
-              <span>🇻🇳</span>
-              <span>Tiếng Việt</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setLanguage('en');
-                setShowLangMenu(false);
-              }}
-              className={`w-full text-left px-3 py-2 text-xs font-medium hover:bg-blue-50 hover:text-blue-600 transition flex items-center gap-2 ${
-                language === 'en' ? 'text-blue-600 font-bold bg-blue-50/50' : 'text-gray-700'
-              }`}
-            >
-              <span>🇺🇸</span>
-              <span>English</span>
-            </button>
-          </div>
-        )}
+        <button
+          type="button"
+          onClick={() => setLanguage('en')}
+          aria-pressed={language === 'en'}
+          title="English"
+          className={`h-full px-2 rounded-full inline-flex items-center justify-center text-[11px] leading-none transition-all cursor-pointer ${
+            language === 'en'
+              ? 'bg-white text-blue-600 font-bold shadow-2xs'
+              : 'text-slate-500 hover:text-slate-800 font-semibold'
+          }`}
+        >
+          EN
+        </button>
       </div>
 
-      {/* User Login/Profile */}
+      {/* Chuông thông báo tối giản */}
+      {mounted && <NotificationBellDropdown />}
+
+      {/* Giỏ hàng tối giản (đồng bộ phong cách với icon Chuông thông báo) */}
+      <Link
+        href="/gio-hang"
+        title={t('header.cart')}
+        aria-label={t('header.cart')}
+        className="relative w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center text-slate-700 hover:text-blue-600 hover:bg-slate-100 transition-colors shrink-0"
+      >
+        <ShoppingCart className="w-[18px] h-[18px] sm:w-5 sm:h-5" />
+        {totalCartItems > 0 && (
+          <span className="absolute top-0 right-0 sm:top-0.5 sm:right-0.5 min-w-[16px] h-[16px] sm:min-w-[17px] sm:h-[17px] px-1 bg-red-600 ring-2 ring-white text-white text-[9.5px] sm:text-[10px] font-bold rounded-full flex items-center justify-center font-sans tabular-nums">
+            {totalCartItems > 99 ? '99+' : totalCartItems}
+          </span>
+        )}
+      </Link>
+
+      {/* Cụm Tài khoản: Chỉ hiển thị Avatar tròn + mũi tên nhỏ */}
       {mounted && isAuthenticated ? (
         <div ref={userMenuRef} className="relative group">
-          {/* Nút Avatar có thể bấm được trên cả Mobile và Desktop */}
           <button
             type="button"
             onClick={() => setShowUserDropdown((prev) => !prev)}
-            className="flex items-center gap-2 sm:gap-3 text-gray-700 hover:text-blue-600 transition cursor-pointer text-left focus:outline-none"
+            className="flex items-center gap-1 pl-0.5 pr-1 py-0.5 rounded-full hover:bg-slate-100 text-slate-700 hover:text-blue-600 transition cursor-pointer focus:outline-none"
             aria-expanded={showUserDropdown}
-            aria-label="Tài khoản người dùng"
+            aria-label={t('header.user_account_aria')}
+            title={user?.full_name || user?.username}
           >
-            <div className="flex flex-col text-right hidden sm:flex">
-              <span className="text-[13px] font-bold leading-none mb-1 text-gray-900">
-                {user?.full_name || user?.username}
-              </span>
-              <span className="text-[10px] text-gray-500 font-medium">
-                {isAdmin ? 'Admin' : 'Khách hàng'}
-              </span>
+            <div className="w-8 h-8 rounded-full bg-blue-100 border border-blue-200 flex items-center justify-center text-blue-700 shrink-0">
+              <span className="font-bold text-xs tracking-tight">{getUserInitials(user)}</span>
             </div>
-            <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-full bg-blue-100 border border-blue-200 flex items-center justify-center text-blue-600 shadow-xs hover:scale-105 transition-transform shrink-0">
-              <span className="font-bold text-xs sm:text-sm tracking-tight">{getUserInitials(user)}</span>
-            </div>
+            <ChevronDown
+              size={13}
+              className={`text-slate-400 transition-transform duration-200 ${
+                showUserDropdown ? 'rotate-180 text-blue-600' : 'group-hover:text-blue-600'
+              }`}
+            />
           </button>
 
-          {/* Dropdown Menu - Hỗ trợ cả Click trên Mobile và Hover trên Desktop */}
+          {/* Dropdown Menu - Hiển thị đầy đủ tên, email, vai trò & hạng thành viên */}
           <div
-            className={`absolute right-0 top-full mt-2 w-56 bg-white rounded-2xl shadow-2xl py-2 z-50 border border-slate-100 transition-all duration-200 ${
+            className={`absolute right-0 top-full mt-2 w-60 bg-white rounded-2xl shadow-2xl py-2 z-50 border border-slate-100 transition-all duration-200 ${
               showUserDropdown
                 ? 'opacity-100 visible pointer-events-auto'
                 : 'opacity-0 invisible pointer-events-none group-hover:opacity-100 group-hover:visible group-hover:pointer-events-auto'
             }`}
           >
             {/* Tóm tắt thông tin người dùng */}
-            <div className="px-4 py-2 border-b border-slate-100">
+            <div className="px-4 py-2.5 border-b border-slate-100">
               <p className="text-xs font-bold text-slate-900 truncate">
                 {user?.full_name || user?.username}
               </p>
-              <p className="text-[11px] text-slate-500 truncate">
+              <p className="text-[11px] text-slate-500 truncate mt-0.5">
                 {user?.email}
               </p>
-              <div className="mt-1 inline-flex items-center text-[10px] font-semibold bg-amber-50 text-amber-800 px-2 py-0.5 rounded-full border border-amber-200">
-                {isAdmin ? 'Quản trị viên' : `Hạng: ${user?.tier || 'Đồng'}`}
+              <div className="mt-1.5 flex items-center flex-wrap gap-1.5">
+                <span className="inline-flex items-center text-[10px] font-semibold bg-blue-50 text-blue-700 px-2 py-0.5 rounded-full border border-blue-100">
+                  {isAdmin
+                    ? t('header.role_admin', 'Quản trị viên')
+                    : t('header.role_customer', 'Khách hàng')}
+                </span>
+                {!isAdmin && (
+                  <span className="inline-flex items-center text-[10px] font-semibold bg-amber-50 text-amber-800 px-2 py-0.5 rounded-full border border-amber-200">
+                    {`${t('header.tier_label', 'Hạng')}: ${translateTierDisplay(user?.tier || 'Đồng', language)}`}
+                  </span>
+                )}
               </div>
             </div>
 
@@ -138,10 +165,10 @@ export default function HeaderTopActions({ mounted }: HeaderTopActionsProps) {
               <Link
                 href={isAdmin ? '/admin' : '/tai-khoan'}
                 onClick={() => setShowUserDropdown(false)}
-                className="flex items-center gap-2.5 px-4 py-2.5 text-xs sm:text-sm font-semibold text-slate-700 hover:bg-blue-50 hover:text-blue-600 transition-colors"
+                className="flex items-center gap-2.5 px-4 py-2 text-xs sm:text-sm font-semibold text-slate-700 hover:bg-blue-50 hover:text-blue-600 transition-colors"
               >
                 <User size={16} className="text-blue-600 shrink-0" />
-                <span>{isAdmin ? 'Trang Quản Trị' : 'Hồ sơ cá nhân & Tổng quan'}</span>
+                <span>{isAdmin ? t('header.admin') : t('header.profile_overview')}</span>
               </Link>
 
               {!isAdmin && (
@@ -152,7 +179,7 @@ export default function HeaderTopActions({ mounted }: HeaderTopActionsProps) {
                     className="flex items-center gap-2.5 px-4 py-2 text-xs sm:text-sm font-medium text-slate-700 hover:bg-slate-50 hover:text-slate-900 transition-colors"
                   >
                     <ShoppingBag size={16} className="text-slate-400 shrink-0" />
-                    <span>Lịch sử mua hàng</span>
+                    <span>{t('header.order_history')}</span>
                   </Link>
 
                   <Link
@@ -161,7 +188,7 @@ export default function HeaderTopActions({ mounted }: HeaderTopActionsProps) {
                     className="flex items-center gap-2.5 px-4 py-2 text-xs sm:text-sm font-medium text-slate-700 hover:bg-slate-50 hover:text-slate-900 transition-colors"
                   >
                     <Heart size={16} className="text-slate-400 shrink-0" />
-                    <span>Sản phẩm yêu thích</span>
+                    <span>{t('header.wishlist')}</span>
                   </Link>
 
                   <Link
@@ -170,7 +197,7 @@ export default function HeaderTopActions({ mounted }: HeaderTopActionsProps) {
                     className="flex items-center gap-2.5 px-4 py-2 text-xs sm:text-sm font-medium text-slate-700 hover:bg-slate-50 hover:text-slate-900 transition-colors"
                   >
                     <Settings size={16} className="text-slate-400 shrink-0" />
-                    <span>Cài đặt tài khoản</span>
+                    <span>{t('header.account_settings')}</span>
                   </Link>
                 </>
               )}
@@ -193,55 +220,20 @@ export default function HeaderTopActions({ mounted }: HeaderTopActionsProps) {
           </div>
         </div>
       ) : (
-        <a
+        <Link
           href="/dang-nhap"
-          className="flex items-center gap-2 sm:gap-2.5 group text-gray-700 hover:text-blue-600 transition"
+          className="flex items-center gap-1.5 pl-0.5 pr-1 lg:pr-2.5 py-0.5 rounded-full hover:bg-slate-100 text-slate-700 hover:text-blue-600 transition shrink-0"
           title={t('header.login')}
+          aria-label={t('header.login')}
         >
-          <div className="flex flex-col text-right hidden sm:flex">
-            <span className="text-[13px] font-bold leading-none mb-1 text-gray-900">
-              {t('header.login')}
-            </span>
+          <div className="w-8 h-8 rounded-full bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-500">
+            <User size={16} />
           </div>
-          <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-full bg-gray-100 border border-gray-200 flex items-center justify-center text-gray-500 shadow-inner group-hover:scale-105 transition-transform">
-            <svg className="w-4 h-4 sm:w-5 sm:h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"
-              />
-            </svg>
-          </div>
-        </a>
+          <span className="hidden lg:inline text-xs font-semibold text-slate-700">
+            {t('header.login')}
+          </span>
+        </Link>
       )}
-
-      {/* Notification Bell Dropdown */}
-      {mounted && <NotificationBellDropdown />}
-
-      {/* Cart Button */}
-      <a
-        className="flex items-center gap-1.5 sm:gap-2.5 bg-gray-50 hover:bg-gray-100 px-2.5 py-1.5 sm:px-3.5 sm:py-2.5 rounded-xl transition border border-gray-200 group text-gray-900 shadow-xs"
-        href="/gio-hang"
-        title={t('header.cart')}
-      >
-        <div className="relative">
-          <svg className="w-4 h-4 sm:w-5 sm:h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth={2}
-              d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z"
-            />
-          </svg>
-          {mounted && getTotalItems() > 0 && (
-            <span className="absolute -top-2.5 -right-2.5 bg-red-600 border border-white text-white text-[10px] font-bold w-4 h-4 sm:w-5 sm:h-5 flex items-center justify-center rounded-full">
-              {getTotalItems()}
-            </span>
-          )}
-        </div>
-        <span className="text-sm font-bold hidden md:inline">{t('header.cart')}</span>
-      </a>
     </div>
   );
 }

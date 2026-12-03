@@ -1,4 +1,4 @@
-export type ProductTabType = 'all' | 'promo' | 'hidden' | 'trash';
+export type ProductTabType = 'all' | 'promo' | 'discontinued' | 'hidden' | 'trash';
 
 export interface ProductVariantItem {
   color?: string;
@@ -6,6 +6,20 @@ export interface ProductVariantItem {
   stock: number;
   sku?: string;
   price?: number;
+}
+
+export interface ProductEditChange {
+  old: unknown;
+  new: unknown;
+}
+
+export interface ProductEditLogItem {
+  edited_by: string;
+  edited_by_id?: string | null;
+  edited_by_email?: string | null;
+  edited_at: string;
+  action?: 'create' | 'update' | 'status_change' | string;
+  changes: Record<string, ProductEditChange>;
 }
 
 export interface ColorOption {
@@ -18,6 +32,7 @@ export interface AdminProductItem {
   product_id: string;
   name: string;
   price: number;
+  import_price?: number;
   original_price?: number;
   discount_percent?: number;
   discount_end_date?: string | null;
@@ -39,8 +54,15 @@ export interface AdminProductItem {
   colors?: string[];
   variants?: ProductVariantItem[];
   description?: string;
+  is_active?: boolean;
   is_hidden?: boolean;
   is_deleted?: boolean;
+  has_orders?: boolean;
+  order_count?: number;
+  created_at?: string | null;
+  updated_at?: string | null;
+  updated_by?: string | null;
+  edit_history?: ProductEditLogItem[];
 }
 
 export interface ProductSortConfig {
@@ -51,6 +73,7 @@ export interface ProductSortConfig {
 export interface ProductTabCounts {
   all: number;
   promo: number;
+  discontinued: number;
   hidden: number;
   trash: number;
   low_stock?: number;
@@ -87,6 +110,7 @@ export interface ProductFormData {
   product_id: string;
   name: string;
   price: number;
+  import_price: number;
   image_url: string;
   stock: number;
   rating: number;

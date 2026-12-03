@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
@@ -13,7 +13,6 @@ import {
   Info,
   PhoneCall,
   Globe,
-  ExternalLink,
   User,
 } from 'lucide-react';
 import { useLanguage } from '@/shared/context/LanguageContext';
@@ -40,7 +39,8 @@ const SPORT_ICONS: Record<string, string> = {
 
 export default function MobileMenuDrawer({ isOpen, onClose, menu }: MobileMenuDrawerProps) {
   const pathname = usePathname();
-  const { language, setLanguage, t } = useLanguage();
+  const { language, setLanguage, t, translateSport, translateProductType, translateCategory } =
+    useLanguage();
   const { user, isAuthenticated, isAdmin } = useAuthStore();
   const mounted = useHydrated();
   const [expandedSport, setExpandedSport] = useState<string | null>(null);
@@ -57,10 +57,15 @@ export default function MobileMenuDrawer({ isOpen, onClose, menu }: MobileMenuDr
     };
   }, [isOpen]);
 
+  const prevPathnameRef = useRef(pathname);
+
   // Đóng Drawer khi thay đổi URL
   useEffect(() => {
-    onClose();
-  }, [pathname]);
+    if (prevPathnameRef.current !== pathname) {
+      prevPathnameRef.current = pathname;
+      onClose();
+    }
+  }, [pathname, onClose]);
 
   if (!isOpen) return null;
 
@@ -98,7 +103,7 @@ export default function MobileMenuDrawer({ isOpen, onClose, menu }: MobileMenuDr
             type="button"
             onClick={onClose}
             className="w-9 h-9 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-500 hover:text-gray-800 flex items-center justify-center transition cursor-pointer"
-            aria-label="Đóng menu"
+            aria-label={t('header.close_menu_aria')}
           >
             <X size={20} />
           </button>
@@ -118,7 +123,7 @@ export default function MobileMenuDrawer({ isOpen, onClose, menu }: MobileMenuDr
                     <div className="flex items-center gap-1.5">
                       <p className="font-bold text-sm text-gray-900 truncate">{user?.full_name || user?.username}</p>
                       <span className="text-[9.5px] font-bold bg-blue-100 text-blue-700 px-1.5 py-0.2 rounded shrink-0">
-                        {isAdmin ? 'Admin' : 'Khách hàng'}
+                        {isAdmin ? t('header.role_admin', 'Quản trị viên') : t('header.role_customer', 'Khách hàng')}
                       </span>
                     </div>
                     <p className="text-xs text-gray-500 truncate">{user?.email}</p>
@@ -131,7 +136,7 @@ export default function MobileMenuDrawer({ isOpen, onClose, menu }: MobileMenuDr
                     className="flex items-center justify-center gap-1.5 py-1.5 px-2 bg-white rounded-xl text-xs font-bold text-blue-600 shadow-2xs border border-blue-100 hover:bg-blue-50 transition"
                   >
                     <User size={13} />
-                    <span>Hồ sơ cá nhân</span>
+                    <span>{isAdmin ? t('header.admin') : t('header.profile_short')}</span>
                   </Link>
                   <Link
                     href="/tai-khoan/orders"
@@ -139,7 +144,7 @@ export default function MobileMenuDrawer({ isOpen, onClose, menu }: MobileMenuDr
                     className="flex items-center justify-center gap-1.5 py-1.5 px-2 bg-white rounded-xl text-xs font-bold text-gray-700 shadow-2xs border border-gray-100 hover:bg-gray-50 transition"
                   >
                     <ShoppingBag size={13} />
-                    <span>Đơn hàng</span>
+                    <span>{t('header.orders_short')}</span>
                   </Link>
                 </div>
               </div>
@@ -151,9 +156,11 @@ export default function MobileMenuDrawer({ isOpen, onClose, menu }: MobileMenuDr
               >
                 <div className="flex items-center gap-2">
                   <User size={16} />
-                  <span>Đăng nhập / Đăng ký tài khoản</span>
+                  <span>{t('header.login_register_prompt')}</span>
                 </div>
-                <span className="text-[10px] bg-blue-600 text-white px-2 py-0.5 rounded-lg">Vào ngay</span>
+                <span className="text-[10px] bg-blue-600 text-white px-2 py-0.5 rounded-lg">
+                  {t('header.go_now')}
+                </span>
               </Link>
             )
           )}
@@ -161,7 +168,7 @@ export default function MobileMenuDrawer({ isOpen, onClose, menu }: MobileMenuDr
           {/* 1. Các liên kết nhanh */}
           <div className="space-y-1">
             <p className="px-3 text-[10px] font-black uppercase tracking-wider text-gray-400 mb-1.5">
-              Điều hướng nhanh
+              {t('header.quick_nav')}
             </p>
 
             <Link
@@ -235,10 +242,10 @@ export default function MobileMenuDrawer({ isOpen, onClose, menu }: MobileMenuDr
           <div className="space-y-1 pt-2 border-t border-gray-100">
             <div className="flex items-center justify-between px-3 mb-2">
               <p className="text-[10px] font-black uppercase tracking-wider text-gray-400">
-                Danh mục Thể thao (8 Bộ môn)
+                {t('header.sports_catalog_title')}
               </p>
               <span className="text-[10px] font-bold text-blue-600 bg-blue-50 px-2 py-0.5 rounded-full">
-                8 Môn
+                {t('header.sports_count_badge')}
               </span>
             </div>
 
@@ -256,7 +263,7 @@ export default function MobileMenuDrawer({ isOpen, onClose, menu }: MobileMenuDr
                         className="flex items-center gap-2.5 text-xs font-bold text-gray-800 hover:text-blue-600 flex-1"
                       >
                         <span className="text-base">{icon}</span>
-                        <span>{sport.sport_type}</span>
+                        <span>{translateSport(sport.sport_type)}</span>
                       </Link>
 
                       {sport.product_types && sport.product_types.length > 0 && (
@@ -264,7 +271,7 @@ export default function MobileMenuDrawer({ isOpen, onClose, menu }: MobileMenuDr
                           type="button"
                           onClick={() => toggleSport(sport.sport_type)}
                           className="p-1 rounded-lg text-gray-400 hover:text-blue-600 hover:bg-white transition cursor-pointer"
-                          aria-label={`Mở rộng ${sport.sport_type}`}
+                          aria-label={translateSport(sport.sport_type)}
                         >
                           <ChevronDown
                             size={16}
@@ -284,7 +291,7 @@ export default function MobileMenuDrawer({ isOpen, onClose, menu }: MobileMenuDr
                               onClick={onClose}
                               className="text-[11px] font-bold text-blue-600 hover:underline block"
                             >
-                              &bull; {pt.product_type}
+                              &bull; {translateProductType(pt.product_type)}
                             </Link>
 
                             {pt.categories && pt.categories.length > 0 && (
@@ -296,7 +303,7 @@ export default function MobileMenuDrawer({ isOpen, onClose, menu }: MobileMenuDr
                                     onClick={onClose}
                                     className="text-[11px] text-gray-600 hover:text-blue-600 hover:underline block truncate"
                                   >
-                                    - {cat.category}
+                                    - {translateCategory(cat.category)}
                                   </Link>
                                 ))}
                               </div>
@@ -318,7 +325,7 @@ export default function MobileMenuDrawer({ isOpen, onClose, menu }: MobileMenuDr
           <div className="flex items-center justify-between text-xs font-semibold text-gray-600 px-1">
             <span className="flex items-center gap-1.5">
               <Globe size={14} className="text-blue-600" />
-              <span>Ngôn ngữ:</span>
+              <span>{t('header.language_label')}:</span>
             </span>
             <div className="flex items-center gap-1">
               <button

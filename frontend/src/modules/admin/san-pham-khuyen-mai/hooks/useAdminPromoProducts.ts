@@ -49,8 +49,11 @@ export function useAdminPromoProducts() {
   }, []);
 
   useEffect(() => {
-    fetchPromoProducts();
-    fetchAllProducts();
+    const timer = setTimeout(() => {
+      void fetchPromoProducts();
+      void fetchAllProducts();
+    }, 0);
+    return () => clearTimeout(timer);
   }, [fetchPromoProducts, fetchAllProducts]);
 
   const handleExportExcel = () => {

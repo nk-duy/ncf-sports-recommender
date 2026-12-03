@@ -102,10 +102,12 @@ export default function SummaryCards() {
   }, [token]);
 
   useEffect(() => {
-    if (isAuthenticated && token) {
+    if (!isAuthenticated || !token) return;
+    const timer = setTimeout(() => {
       void fetchOrders();
       void useWishlistStore.getState().syncWithBackend();
-    }
+    }, 0);
+    return () => clearTimeout(timer);
   }, [isAuthenticated, token, fetchOrders]);
 
   // 10,000 VND spent = 1 point
@@ -175,7 +177,7 @@ export default function SummaryCards() {
         </div>
         <div className="flex items-baseline mb-2">
           <span className="text-3xl font-bold text-gray-900 mr-2 tabular-nums">
-            {loyaltyPoints}
+            {loyaltyPoints.toLocaleString("vi-VN")}
           </span>
           <span className="text-sm font-medium text-amber-600">Điểm thưởng</span>
         </div>

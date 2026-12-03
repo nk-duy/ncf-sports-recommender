@@ -1,5 +1,5 @@
 from fastapi import APIRouter
-from app.api.v1.endpoints import products, health, auth, interactions, orders, admin, recommendations, vouchers, reviews, uploads, banners, menu, customers, attributes, notifications, users, contact
+from app.api.v1.endpoints import products, health, auth, interactions, orders, admin, recommendations, vouchers, reviews, uploads, banners, menu, customers, attributes, notifications, users, contact, chatbot
 
 api_router = APIRouter()
 api_router.include_router(health.router, prefix="/health", tags=["Health"])
@@ -19,4 +19,5 @@ api_router.include_router(attributes.router, prefix="/attributes", tags=["Attrib
 api_router.include_router(notifications.router, prefix="/notifications", tags=["Notifications"])
 api_router.include_router(users.router, prefix="/users", tags=["Users"])
 api_router.include_router(contact.router, prefix="/contact", tags=["Contact"])
+api_router.include_router(chatbot.router, prefix="/chatbot", tags=["AI Chatbot"])
 

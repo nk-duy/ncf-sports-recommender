@@ -10,9 +10,11 @@ import ProductConfirmModal from './ProductConfirmModal';
 import BulkActionsBar from './BulkActionsBar';
 import BulkDiscountModal from './BulkDiscountModal';
 import ProductDetailModal from './ProductDetailModal';
+import ProductHistoryModal from './ProductHistoryModal';
 import { getAuthHeaders } from '@/shared/lib/authHeader';
 import { resolveApiBaseUrl } from '@/shared/lib/apiUrl';
-import type { AdminProductItem } from '../types';
+import type { AdminProductItem, ProductTabType } from '../types';
+import { formatVnDateTime } from '../utils/productHelpers';
 
 export default function ProductManager() {
   const [products, setProducts] = useState<AdminProductItem[]>([]);
@@ -24,12 +26,17 @@ export default function ProductManager() {
   const [isBulkProcessing, setIsBulkProcessing] = useState(false);
 
   // Filter & Search states
-  const [searchQuery, setSearchQueryState] = useState('');
+  const [searchQuery, setSearchQueryState] = useState(() => {
+    if (typeof window !== 'undefined') {
+      return new URLSearchParams(window.location.search).get('search') || '';
+    }
+    return '';
+  });
   const [selectedCategory, setSelectedCategoryState] = useState<string>('');
   const [selectedBrand, setSelectedBrandState] = useState<string>('');
   const [selectedStockStatus, setSelectedStockStatusState] = useState<string>('');
   const [availableBrands, setAvailableBrands] = useState<string[]>([]);
-  const [activeTab, setActiveTabState] = useState<'all' | 'promo' | 'hidden' | 'trash'>('all');
+  const [activeTab, setActiveTabState] = useState<ProductTabType>('all');
 
   // Pagination & Sorting states
   const [currentPage, setCurrentPage] = useState(1);
@@ -52,7 +59,7 @@ export default function ProductManager() {
     setSelectedStockStatusState(status);
     setCurrentPage(1);
   };
-  const setActiveTab = (tab: 'all' | 'promo' | 'hidden' | 'trash') => {
+  const setActiveTab = (tab: ProductTabType) => {
     setActiveTabState(tab);
     setCurrentPage(1);
   };
@@ -61,6 +68,7 @@ export default function ProductManager() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<AdminProductItem | null>(null);
   const [viewingProduct, setViewingProduct] = useState<AdminProductItem | null>(null);
+  const [historyProduct, setHistoryProduct] = useState<AdminProductItem | null>(null);
   const [isDiscountModalOpen, setIsDiscountModalOpen] = useState(false);
   const [selectedProductForDiscount, setSelectedProductForDiscount] = useState<AdminProductItem | null>(null);
   const [discountValue, setDiscountValue] = useState<number>(0);
@@ -75,6 +83,7 @@ export default function ProductManager() {
     orderCount?: number;
     reviewCount?: number;
     onConfirm?: () => void;
+    onDiscontinue?: () => void;
   } | null>(null);
 
   const API_URL = resolveApiBaseUrl();
@@ -97,7 +106,10 @@ export default function ProductManager() {
   const fetchProducts = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch(`${API_URL}/products?limit=1000&include_hidden=true&include_deleted=true`);
+      const res = await fetch(
+        `${API_URL}/products?limit=1000&include_hidden=true&include_deleted=true&include_inactive=true&include_order_stats=true`,
+        { headers: getAuthHeaders() }
+      );
       const data = await res.json();
       setProducts(Array.isArray(data) ? data : []);
     } catch {
@@ -113,8 +125,47 @@ export default function ProductManager() {
     fetchBrands();
   }, [fetchProducts, fetchBrands]);
 
+  const handleToggleActiveStatus = async (product: AdminProductItem) => {
+    try {
+      const currentlyActive = product.is_active !== false;
+      const nextActive = !currentlyActive;
+      const res = await fetch(`${API_URL}/products/${product.product_id}/status`, {
+        method: 'PATCH',
+        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ is_active: nextActive })
+      });
+      if (res.ok) {
+        const updated: AdminProductItem = await res.json();
+        setProducts(prev =>
+          prev.map(p =>
+            p.product_id === product.product_id
+              ? { ...p, ...updated, has_orders: p.has_orders, order_count: p.order_count }
+              : p
+          )
+        );
+        notifications.show({
+          title: 'Thành công',
+          message: nextActive
+            ? `Đã mở bán lại sản phẩm "${product.name}"`
+            : `Đã chuyển "${product.name}" sang trạng thái Ngừng kinh doanh`,
+          color: nextActive ? 'green' : 'orange'
+        });
+      } else {
+        const err = await res.json().catch(() => null);
+        notifications.show({
+          title: 'Lỗi',
+          message: err?.detail || 'Không thể cập nhật trạng thái kinh doanh',
+          color: 'red'
+        });
+      }
+    } catch {
+      notifications.show({ title: 'Lỗi', message: 'Lỗi kết nối máy chủ', color: 'red' });
+    }
+  };
+
   const handleDelete = async (id: string) => {
     try {
+      const targetProduct = products.find(p => p.product_id === id);
       const checkRes = await fetch(`${API_URL}/products/${id}/check-dependencies`, {
         headers: getAuthHeaders()
       });
@@ -130,7 +181,14 @@ export default function ProductManager() {
             interactionCount: depData.interaction_count,
             orderCount: depData.order_count,
             reviewCount: depData.review_count,
-            onConfirm: () => setConfirmModal(null)
+            onConfirm: () => setConfirmModal(null),
+            onDiscontinue:
+              targetProduct && targetProduct.is_active !== false
+                ? async () => {
+                    setConfirmModal(null);
+                    await handleToggleActiveStatus(targetProduct);
+                  }
+                : undefined
           });
           return;
         }
@@ -149,7 +207,7 @@ export default function ProductManager() {
               headers: getAuthHeaders()
             });
             if (res.ok) {
-              setProducts(products.filter(p => p.product_id !== id));
+              setProducts(prev => prev.filter(p => p.product_id !== id));
               notifications.show({ title: 'Thành công', message: 'Đã xóa vĩnh viễn sản phẩm khỏi hệ thống', color: 'green' });
             } else {
               const err = await res.json().catch(() => null);
@@ -174,7 +232,14 @@ export default function ProductManager() {
         body: JSON.stringify({ is_hidden: newStatus })
       });
       if (res.ok) {
-        setProducts(products.map(p => p.product_id === product.product_id ? { ...p, is_hidden: newStatus } : p));
+        const updated: AdminProductItem = await res.json().catch(() => ({ ...product, is_hidden: newStatus }));
+        setProducts(prev =>
+          prev.map(p =>
+            p.product_id === product.product_id
+              ? { ...p, ...updated, is_hidden: newStatus, has_orders: p.has_orders, order_count: p.order_count }
+              : p
+          )
+        );
         notifications.show({ title: 'Thành công', message: 'Cập nhật trạng thái thành công', color: 'green' });
       }
     } catch {
@@ -190,7 +255,14 @@ export default function ProductManager() {
         body: JSON.stringify({ is_deleted: true })
       });
       if (res.ok) {
-        setProducts(products.map(p => p.product_id === product.product_id ? { ...p, is_deleted: true } : p));
+        const updated: AdminProductItem = await res.json().catch(() => ({ ...product, is_deleted: true }));
+        setProducts(prev =>
+          prev.map(p =>
+            p.product_id === product.product_id
+              ? { ...p, ...updated, is_deleted: true, has_orders: p.has_orders, order_count: p.order_count }
+              : p
+          )
+        );
         notifications.show({ title: 'Thành công', message: 'Đã chuyển sản phẩm vào thùng rác', color: 'green' });
       }
     } catch {
@@ -206,7 +278,14 @@ export default function ProductManager() {
         body: JSON.stringify({ is_deleted: false })
       });
       if (res.ok) {
-        setProducts(products.map(p => p.product_id === product.product_id ? { ...p, is_deleted: false } : p));
+        const updated: AdminProductItem = await res.json().catch(() => ({ ...product, is_deleted: false }));
+        setProducts(prev =>
+          prev.map(p =>
+            p.product_id === product.product_id
+              ? { ...p, ...updated, is_deleted: false, has_orders: p.has_orders, order_count: p.order_count }
+              : p
+          )
+        );
         notifications.show({ title: 'Thành công', message: 'Khôi phục sản phẩm thành công', color: 'green' });
       }
     } catch {
@@ -217,18 +296,24 @@ export default function ProductManager() {
   const handleUpdateDiscount = async () => {
     if (!selectedProductForDiscount) return;
     try {
+      const isoEndDate = discountEndDate ? new Date(discountEndDate).toISOString() : null;
       const res = await fetch(`${API_URL}/products/${selectedProductForDiscount.product_id}`, {
         method: 'PUT',
         headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           discount_percent: Number(discountValue),
-          discount_end_date: discountEndDate ? new Date(discountEndDate).toISOString() : null
+          discount_end_date: isoEndDate
         })
       });
       if (res.ok) {
-        setProducts(products.map(p =>
+        const updated: AdminProductItem = await res.json().catch(() => ({
+          ...selectedProductForDiscount,
+          discount_percent: Number(discountValue),
+          discount_end_date: isoEndDate
+        }));
+        setProducts(prev => prev.map(p =>
           p.product_id === selectedProductForDiscount.product_id
-            ? { ...p, discount_percent: Number(discountValue), discount_end_date: discountEndDate ? new Date(discountEndDate).toISOString() : null }
+            ? { ...p, ...updated, has_orders: p.has_orders, order_count: p.order_count }
             : p
         ));
         notifications.show({ title: 'Thành công', message: 'Đã cập nhật mức giảm giá!', color: 'green' });
@@ -298,7 +383,8 @@ export default function ProductManager() {
 
     let matchesTab = false;
     if (activeTab === 'all') matchesTab = !p.is_deleted && !p.is_hidden;
-    else if (activeTab === 'promo') matchesTab = !p.is_deleted && !p.is_hidden && (p.discount_percent || 0) > 0;
+    else if (activeTab === 'promo') matchesTab = !p.is_deleted && !p.is_hidden && p.is_active !== false && (p.discount_percent || 0) > 0;
+    else if (activeTab === 'discontinued') matchesTab = !p.is_deleted && p.is_active === false;
     else if (activeTab === 'hidden') matchesTab = !p.is_deleted && Boolean(p.is_hidden);
     else if (activeTab === 'trash') matchesTab = Boolean(p.is_deleted);
 
@@ -313,6 +399,15 @@ export default function ProductManager() {
       if (sortConfig.key === 'stock') {
         aVal = a.stock !== undefined ? a.stock : 100;
         bVal = b.stock !== undefined ? b.stock : 100;
+      } else if (sortConfig.key === 'import_price') {
+        aVal = Number(a.import_price || 0);
+        bVal = Number(b.import_price || 0);
+      } else if (sortConfig.key === 'profit') {
+        aVal = Number(a.price || 0) - Number(a.import_price || 0);
+        bVal = Number(b.price || 0) - Number(b.import_price || 0);
+      } else if (sortConfig.key === 'updated_at') {
+        aVal = a.updated_at ? new Date(a.updated_at).getTime() : 0;
+        bVal = b.updated_at ? new Date(b.updated_at).getTime() : 0;
       }
       if (aVal < bVal) return sortConfig.direction === 'asc' ? -1 : 1;
       if (aVal > bVal) return sortConfig.direction === 'asc' ? 1 : -1;
@@ -510,7 +605,8 @@ export default function ProductManager() {
 
   const counts = React.useMemo(() => ({
     all: products.filter(p => !p.is_deleted && !p.is_hidden).length,
-    promo: products.filter(p => !p.is_deleted && !p.is_hidden && (p.discount_percent || 0) > 0).length,
+    promo: products.filter(p => !p.is_deleted && !p.is_hidden && p.is_active !== false && (p.discount_percent || 0) > 0).length,
+    discontinued: products.filter(p => !p.is_deleted && p.is_active === false).length,
     hidden: products.filter(p => !p.is_deleted && p.is_hidden).length,
     trash: products.filter(p => p.is_deleted).length,
     low_stock: products.filter(p => !p.is_deleted && (p.stock !== undefined ? p.stock : 100) <= 5).length,
@@ -569,17 +665,17 @@ export default function ProductManager() {
         <!-- 1. TIÊU ĐỀ BÁO CÁO & THÔNG TIN CHUNG -->
         <table>
           <tr height="45">
-            <td colspan="14" class="header-title" height="45">DANH SÁCH SẢN PHẨM &amp; TỒN KHO HỆ THỐNG KADY SPORT</td>
+            <td colspan="17" class="header-title" height="45">DANH SÁCH SẢN PHẨM &amp; TỒN KHO HỆ THỐNG KADY SPORT</td>
           </tr>
           <tr height="28">
-            <td colspan="14" class="meta-info" height="28">
+            <td colspan="17" class="meta-info" height="28">
               Tổng số sản phẩm xuất: <strong>${listToExport.length}</strong> mặt hàng | Ngày giờ xuất: <strong>${exportTimeStr}</strong> | Người xuất: <strong>Quản trị viên</strong>
             </td>
           </tr>
-          <tr height="12"><td colspan="14" style="border:none; height: 12px;"></td></tr>
+          <tr height="12"><td colspan="17" style="border:none; height: 12px;"></td></tr>
         </table>
 
-        <!-- 2. BẢNG DỮ LIỆU SẢN PHẨM (14 CỘT) -->
+        <!-- 2. BẢNG DỮ LIỆU SẢN PHẨM (17 CỘT) -->
         <table>
           <tr height="32">
             <th style="width: 50px;">STT</th>
@@ -589,19 +685,23 @@ export default function ProductManager() {
             <th style="width: 120px;">Phân Loại</th>
             <th style="width: 180px;">Danh Mục Con</th>
             <th style="width: 130px;">Thương Hiệu</th>
+            <th style="width: 140px;">Giá Nhập (VNĐ)</th>
             <th style="width: 140px;">Giá Gốc (VNĐ)</th>
             <th style="width: 100px;">Giảm Giá (%)</th>
             <th style="width: 140px;">Giá Bán (VNĐ)</th>
+            <th style="width: 140px;">Lợi Nhuận (VNĐ)</th>
             <th style="width: 100px;">Tồn Kho</th>
             <th style="width: 100px;">Đã Bán</th>
             <th style="width: 100px;">Đánh Giá</th>
-            <th style="width: 120px;">Trạng Thái</th>
+            <th style="width: 140px;">Trạng Thái</th>
+            <th style="width: 220px;">Cập Nhật Lần Cuối</th>
           </tr>
           ${listToExport.map((p, idx) => {
             // Tính toán giá gốc và giá bán chuẩn xác đồng bộ với giao diện
             let originalPrice = Number(p.price || 0);
             let discountPercent = Number(p.discount_percent || 0);
             let salePrice = originalPrice;
+            const importPrice = Math.round(Number(p.import_price || 0));
 
             if (p.original_price && Number(p.original_price) > Number(p.price)) {
               originalPrice = Math.round(Number(p.original_price));
@@ -618,6 +718,7 @@ export default function ProductManager() {
               discountPercent = 0;
             }
 
+            const profit = Math.round(Number(p.price || 0)) - importPrice;
             const stock = Number(p.stock !== undefined ? p.stock : 0);
             const salesCount = Number(p.sales_count || p.sold || 0);
             const ratingText = p.rating ? `${Number(p.rating).toFixed(1)} ★` : '5.0 ★';
@@ -627,6 +728,9 @@ export default function ProductManager() {
             if (p.is_deleted) {
               statusText = 'Thùng rác';
               statusColor = '#b91c1c';
+            } else if (p.is_active === false) {
+              statusText = 'Ngừng kinh doanh';
+              statusColor = '#475569';
             } else if (p.is_hidden) {
               statusText = 'Đang ẩn';
               statusColor = '#d97706';
@@ -639,6 +743,7 @@ export default function ProductManager() {
             const productType = p.product_type || (Array.isArray(p.category) && p.category[2]) || 'Thiết bị';
             const subCategory = p.sub_category || (Array.isArray(p.category) && p.category[0]) || (typeof p.category === 'string' ? p.category : '');
             const brand = p.brand || 'KADY';
+            const lastUpdatedText = `${p.updated_by || 'Hệ thống'} (${formatVnDateTime(p.updated_at)})`;
 
             return `
               <tr height="26">
@@ -649,18 +754,21 @@ export default function ProductManager() {
                 <td class="text-center">${productType}</td>
                 <td class="text-left">${subCategory}</td>
                 <td class="text-center bold">${brand}</td>
+                <td class="currency" style="color: #475569;">${importPrice.toLocaleString('vi-VN')} VNĐ</td>
                 <td class="currency" style="color: #64748b;">${originalPrice.toLocaleString('vi-VN')} VNĐ</td>
                 <td class="number" style="${discountPercent > 0 ? 'color: #dc2626; font-weight: bold;' : 'color: #64748b;'}">${discountPercent}%</td>
                 <td class="currency bold" style="color: #1e40af;">${salePrice.toLocaleString('vi-VN')} VNĐ</td>
+                <td class="currency bold" style="${profit < 0 ? 'color: #dc2626;' : 'color: #15803d;'}">${profit.toLocaleString('vi-VN')} VNĐ</td>
                 <td class="currency bold" style="${stock <= 5 ? 'color: #dc2626;' : 'color: #15803d;'}">${stock.toLocaleString('vi-VN')}</td>
                 <td class="currency">${salesCount.toLocaleString('vi-VN')}</td>
                 <td class="number" style="color: #d97706; font-weight: bold;">${ratingText}</td>
                 <td class="text-center bold" style="color: ${statusColor};">${statusText}</td>
+                <td class="text-left">${lastUpdatedText}</td>
               </tr>
             `;
           }).join('')}
           <tr class="total-row" height="28">
-            <td class="text-center bold" colspan="10" style="background-color: #e2e8f0; color: #1e293b;">
+            <td class="text-center bold" colspan="12" style="background-color: #e2e8f0; color: #1e293b;">
               TỔNG CỘNG (${listToExport.length} SẢN PHẨM)
             </td>
             <td class="currency bold" style="background-color: #e2e8f0; color: #1e40af;">
@@ -669,7 +777,7 @@ export default function ProductManager() {
             <td class="currency bold" style="background-color: #e2e8f0; color: #1e40af;">
               ${totalSales.toLocaleString('vi-VN')}
             </td>
-            <td class="number bold" colspan="2" style="background-color: #e2e8f0; color: #64748b;">-</td>
+            <td class="number bold" colspan="3" style="background-color: #e2e8f0; color: #64748b;">-</td>
           </tr>
         </table>
       </body>
@@ -745,11 +853,13 @@ export default function ProductManager() {
         getDisplayTags={getDisplayTags}
         handleEdit={(p) => { setEditingProduct(p); setIsModalOpen(true); }}
         handleToggleVisibility={handleToggleVisibility}
+        handleToggleActiveStatus={handleToggleActiveStatus}
         handleSoftDelete={handleSoftDelete}
         handleRestore={handleRestore}
         handleDelete={handleDelete}
         openDiscountModal={openDiscountModal}
         onViewDetail={(p) => setViewingProduct(p)}
+        onViewHistory={(p) => setHistoryProduct(p)}
         selectedProductIds={selectedProductIds}
         onToggleSelect={handleToggleSelect}
         onToggleSelectAll={() => handleToggleSelectAll(currentProducts)}
@@ -806,7 +916,16 @@ export default function ProductManager() {
           setIsModalOpen(true);
         }}
         onToggleVisibility={handleToggleVisibility}
+        onToggleActiveStatus={handleToggleActiveStatus}
+        onViewHistory={(p) => setHistoryProduct(p)}
         formatPrice={formatPrice}
+      />
+
+      {/* 5.5. Product Edit History Modal */}
+      <ProductHistoryModal
+        isOpen={!!historyProduct}
+        product={historyProduct}
+        onClose={() => setHistoryProduct(null)}
       />
 
       {/* 6. Discount Modal */}

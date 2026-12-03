@@ -41,7 +41,10 @@ export default function AccountRecommendations() {
   }, [token]);
 
   useEffect(() => {
-    void fetchRecommendations();
+    const timer = setTimeout(() => {
+      void fetchRecommendations();
+    }, 0);
+    return () => clearTimeout(timer);
   }, [fetchRecommendations, isAuthenticated]);
 
   return (

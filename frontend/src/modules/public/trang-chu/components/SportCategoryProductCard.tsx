@@ -3,6 +3,7 @@
 import React from "react";
 import Link from "next/link";
 import { Heart } from "lucide-react";
+import { useLanguage } from "@/shared/context/LanguageContext";
 import { HOME_FALLBACK_SPORT_IMG, type SportProduct } from "../types";
 
 interface SportCategoryProductCardProps {
@@ -19,6 +20,7 @@ export default function SportCategoryProductCard({
   wishlisted,
   onToggleWishlist,
 }: SportCategoryProductCardProps) {
+  const { t, translateProductType } = useLanguage();
   const pid = product.product_id;
   const discount = product.discount_percent || 0;
   const salePrice = discount > 0 ? product.price * (1 - discount / 100) : product.price;
@@ -49,7 +51,7 @@ export default function SportCategoryProductCard({
         {mounted && (
           <button
             onClick={(e) => onToggleWishlist(e, product)}
-            aria-label="Thêm vào yêu thích"
+            aria-label={wishlisted ? t("catalog.wishlist_remove_aria") : t("catalog.wishlist_add_aria")}
             className={`absolute top-2 right-2 z-10 w-7 h-7 rounded-full flex items-center justify-center transition-all shadow-md ${
               wishlisted
                 ? "bg-red-500 text-white scale-110"
@@ -63,7 +65,9 @@ export default function SportCategoryProductCard({
 
       <div className="p-3.5 flex-1 flex flex-col">
         <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1 truncate">
-          {product.product_type || "Chính hãng"}
+          {product.product_type
+            ? translateProductType(product.product_type)
+            : t("home.cat.authentic_fallback")}
         </div>
 
         <Link

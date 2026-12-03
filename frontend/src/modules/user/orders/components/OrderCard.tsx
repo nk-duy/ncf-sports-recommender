@@ -166,19 +166,19 @@ export default function OrderCard({
           <button
             type="button"
             onClick={() => onSelectOrder(order)}
-            className="px-4 py-2 border border-gray-200 bg-white hover:bg-gray-50 text-gray-700 text-sm font-semibold rounded-lg transition-colors flex items-center shadow-sm cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 border border-gray-200 bg-white hover:bg-gray-50 text-gray-700 text-xs sm:text-sm font-semibold rounded-lg transition-colors shadow-2xs cursor-pointer"
           >
-            <Eye size={16} className="mr-1.5 text-gray-500" />
-            Chi tiết đơn
+            <Eye size={15} className="text-gray-500 shrink-0" />
+            <span>Chi tiết đơn</span>
           </button>
 
           <button
             type="button"
             onClick={handleReorder}
-            className="px-4 py-2 border border-blue-200 bg-blue-50/50 hover:bg-blue-100 text-blue-700 text-sm font-semibold rounded-lg transition-colors flex items-center shadow-sm cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 border border-blue-200 bg-blue-50/70 hover:bg-blue-100 text-blue-700 text-xs sm:text-sm font-semibold rounded-lg transition-colors shadow-2xs cursor-pointer"
           >
-            <RotateCcw size={16} className="mr-1.5 text-blue-600" />
-            Mua lại
+            <RotateCcw size={15} className="text-blue-600 shrink-0" />
+            <span>Mua lại</span>
           </button>
 
           {normStatus === "pending" && (

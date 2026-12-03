@@ -27,6 +27,7 @@ export interface ProductDetail {
   stock?: number;
   description?: string;
   discount_percent?: number;
+  is_active?: boolean;
   variants?: ProductVariant[];
 }
 

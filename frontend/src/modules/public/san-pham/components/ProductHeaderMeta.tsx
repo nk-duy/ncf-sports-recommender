@@ -60,26 +60,32 @@ export default function ProductHeaderMeta({
 
       {/* 3. Thanh chỉ số uy tín (Chuẩn Shopee Mall) */}
       <div className="flex items-center flex-wrap gap-3 text-xs text-slate-600 pb-0.5">
-        <div className="flex items-center text-amber-500 font-bold">
-          <span>
-            {product.rating !== undefined && product.rating !== null ? Number(product.rating).toFixed(1) : '0.0'}
-          </span>
-          <div className="flex ml-1 text-amber-400">
-            {[...Array(5)].map((_, i) => (
-              <svg
-                key={i}
-                className={`w-3.5 h-3.5 ${i < Math.round(product.rating || 0) ? 'fill-current' : 'fill-slate-200 text-slate-200'}`}
-                viewBox="0 0 20 20"
-              >
-                <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" />
-              </svg>
-            ))}
-          </div>
-        </div>
-        <span className="text-slate-300">|</span>
-        <a href="#reviews" className="hover:text-blue-600 transition-colors">
-          <strong className="text-slate-800">{product.reviews_count || 0}</strong> Đánh giá
-        </a>
+        {(product.reviews_count ?? 0) > 0 ? (
+          <>
+            <div className="flex items-center text-amber-500 font-bold">
+              <span>{Number(product.rating ?? 0).toFixed(1)}</span>
+              <div className="flex ml-1 text-amber-400">
+                {[...Array(5)].map((_, i) => (
+                  <svg
+                    key={i}
+                    className={`w-3.5 h-3.5 ${i < Math.round(product.rating || 0) ? 'fill-current' : 'fill-slate-200 text-slate-200'}`}
+                    viewBox="0 0 20 20"
+                  >
+                    <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" />
+                  </svg>
+                ))}
+              </div>
+            </div>
+            <span className="text-slate-300">|</span>
+            <a href="#reviews" className="hover:text-blue-600 transition-colors">
+              <strong className="text-slate-800">({product.reviews_count})</strong> Đánh giá
+            </a>
+          </>
+        ) : (
+          <a href="#reviews" className="text-xs text-slate-400 hover:text-blue-600 transition-colors">
+            Chưa có đánh giá
+          </a>
+        )}
         {typeof product.sold_count === 'number' && product.sold_count > 0 && (
           <>
             <span className="text-slate-300">|</span>

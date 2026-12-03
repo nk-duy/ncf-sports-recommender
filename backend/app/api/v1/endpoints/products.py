@@ -1,6 +1,14 @@
 from fastapi import APIRouter, HTTPException, Query, Response, Depends
 from typing import List, Optional
-from app.schemas.product import ProductResponse, ProductCreate, ProductUpdate, VisualSearchRequest, VisualSearchResponse
+from app.schemas.product import (
+    ProductResponse,
+    ProductCreate,
+    ProductUpdate,
+    ProductStatusUpdate,
+    ProductHistoryResponse,
+    VisualSearchRequest,
+    VisualSearchResponse,
+)
 from app.services.product_service import product_service
 from app.services.visual_search_service import visual_search_service
 from app.api.deps import get_current_admin_user
@@ -41,7 +49,9 @@ async def get_products(
     is_promotion: Optional[bool] = Query(None, description="Lọc sản phẩm đang giảm giá"),
     sort_by: Optional[str] = Query(None, description="Sắp xếp: discount_desc, price_asc, price_desc, sold_desc, rating_desc"),
     include_hidden: bool = Query(False, description="Bao gồm cả sản phẩm bị ẩn"),
-    include_deleted: bool = Query(False, description="Bao gồm cả sản phẩm trong thùng rác")
+    include_deleted: bool = Query(False, description="Bao gồm cả sản phẩm trong thùng rác"),
+    include_inactive: bool = Query(False, description="Bao gồm cả sản phẩm đã ngừng kinh doanh"),
+    include_order_stats: bool = Query(False, description="Kèm thông tin có đơn hàng phát sinh hay chưa (Admin)")
 ):
     """Lấy danh sách sản phẩm"""
     products, total = await product_service.get_products_with_count(
@@ -49,7 +59,9 @@ async def get_products(
         brand=brand, min_price=min_price, max_price=max_price,
         sizes=sizes, colors=colors, gender=gender, is_promotion=is_promotion,
         sort_by=sort_by,
-        include_hidden=include_hidden, include_deleted=include_deleted
+        include_hidden=include_hidden, include_deleted=include_deleted,
+        include_inactive=include_inactive,
+        include_order_stats=include_order_stats
     )
     response.headers["X-Total-Count"] = str(total)
     response.headers["Access-Control-Expose-Headers"] = "X-Total-Count"
@@ -67,6 +79,29 @@ async def get_featured_products(limit: int = Query(5, description="Số lượng
     products = await product_service.get_featured_products(limit=limit)
     return products
 
+@router.get("/{product_id}/history", response_model=ProductHistoryResponse)
+async def get_product_history(
+    product_id: str,
+    current_admin: User = Depends(get_current_admin_user)
+):
+    """Lấy lịch sử chỉnh sửa sản phẩm (Dành cho Quản trị viên)"""
+    history_data = await product_service.get_product_history(product_id)
+    if not history_data:
+        raise HTTPException(status_code=404, detail="Không tìm thấy sản phẩm")
+    return history_data
+
+@router.get("/{product_id}/check-dependencies")
+async def check_dependencies(
+    product_id: str,
+    current_admin: User = Depends(get_current_admin_user)
+):
+    """Kiểm tra sản phẩm có đơn hàng, đánh giá hoặc tương tác AI không trước khi xóa vĩnh viễn (Quản trị viên)"""
+    product = await product_service.get_product_by_id(product_id)
+    if not product:
+        raise HTTPException(status_code=404, detail="Không tìm thấy sản phẩm")
+    dep_check = await product_service.check_product_dependencies(product_id)
+    return dep_check
+
 @router.get("/{product_id}", response_model=ProductResponse)
 async def get_product(product_id: str):
     """Lấy chi tiết một sản phẩm theo product_id"""
@@ -82,34 +117,43 @@ async def create_product(
     current_admin: User = Depends(get_current_admin_user)
 ):
     """Thêm sản phẩm mới (Dành cho Quản trị viên)"""
-    new_product = await product_service.create_product(product_data)
+    new_product = await product_service.create_product(product_data, admin_user=current_admin)
     if not new_product:
         raise HTTPException(status_code=400, detail="Mã sản phẩm đã tồn tại")
     return new_product
 
 @router.put("/{product_id}", response_model=ProductResponse)
+@router.patch("/{product_id}", response_model=ProductResponse)
 async def update_product(
     product_id: str,
     product_data: ProductUpdate,
     current_admin: User = Depends(get_current_admin_user)
 ):
-    """Cập nhật sản phẩm (Dành cho Quản trị viên)"""
-    updated_product = await product_service.update_product(product_id, product_data)
+    """Cập nhật sản phẩm & tự động lưu vết người sửa từ JWT Token (Dành cho Quản trị viên)"""
+    updated_product = await product_service.update_product(
+        product_id,
+        product_data,
+        admin_user=current_admin
+    )
     if not updated_product:
         raise HTTPException(status_code=404, detail="Không tìm thấy sản phẩm")
     return updated_product
 
-@router.get("/{product_id}/check-dependencies")
-async def check_dependencies(
+@router.patch("/{product_id}/status", response_model=ProductResponse)
+async def update_product_status(
     product_id: str,
+    status_data: ProductStatusUpdate,
     current_admin: User = Depends(get_current_admin_user)
 ):
-    """Kiểm tra sản phẩm có đơn hàng, đánh giá hoặc tương tác AI không trước khi xóa vĩnh viễn (Quản trị viên)"""
-    product = await product_service.get_product_by_id(product_id)
-    if not product:
+    """Chuyển trạng thái Ngừng kinh doanh / Mở bán lại cho sản phẩm (Dành cho Quản trị viên)"""
+    updated_product = await product_service.update_product_status(
+        product_id,
+        is_active=status_data.is_active,
+        admin_user=current_admin
+    )
+    if not updated_product:
         raise HTTPException(status_code=404, detail="Không tìm thấy sản phẩm")
-    dep_check = await product_service.check_product_dependencies(product_id)
-    return dep_check
+    return updated_product
 
 @router.delete("/{product_id}")
 async def delete_product(
@@ -117,11 +161,8 @@ async def delete_product(
     force: bool = False,
     current_admin: User = Depends(get_current_admin_user)
 ):
-    """Xóa sản phẩm (có kiểm tra ràng buộc toàn vẹn dữ liệu) (Dành cho Quản trị viên)"""
-    success, reason = await product_service.delete_product(product_id, force=force)
+    """Xóa sản phẩm (chặn xóa cứng nếu đã phát sinh đơn hàng hoặc ràng buộc dữ liệu) (Dành cho Quản trị viên)"""
+    success, reason, status_code = await product_service.delete_product(product_id, force=force)
     if not success:
-        if reason == "Không tìm thấy sản phẩm":
-            raise HTTPException(status_code=404, detail=reason)
-        # Bị chặn bởi ràng buộc dữ liệu
-        raise HTTPException(status_code=400, detail=reason)
+        raise HTTPException(status_code=status_code, detail=reason)
     return {"status": "success", "message": "Đã xóa vĩnh viễn sản phẩm"}

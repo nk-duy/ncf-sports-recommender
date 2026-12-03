@@ -1,74 +1,178 @@
 'use client';
 
-import { useState } from 'react';
-import { Phone, X, Headphones } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { X } from 'lucide-react';
+import { useLanguage } from '@/shared/context/LanguageContext';
+import ProductAdvisorChatbot from './ProductAdvisorChatbot';
+import KadyMascot from './KadyMascot';
+
+const BUBBLE_DISMISS_SESSION_KEY = 'kady_mascot_bubble_dismissed';
+const BUBBLE_ROTATE_INTERVAL_MS = 4500;
+
+const BUBBLE_GREETING_KEYS = [
+  'chatbot.launcher_bubble_1',
+  'chatbot.launcher_bubble_2',
+  'chatbot.launcher_bubble_3',
+  'chatbot.launcher_bubble_4',
+] as const;
 
 export default function FloatingSupportWidget() {
-  const [isExpanded, setIsExpanded] = useState(false);
+  const [isChatOpen, setIsChatOpen] = useState(false);
+  const [bubbleReady, setBubbleReady] = useState(false);
+  const [bubbleDismissed, setBubbleDismissed] = useState(false);
+  const [greetingIndex, setGreetingIndex] = useState(0);
+  const [isBubbleHovered, setIsBubbleHovered] = useState(false);
+  const { t } = useLanguage();
 
-  const hotline = '1900 6868';
-  const rawHotline = '19006868';
-  const zaloPhone = '0988888888';
-  const zaloLink = `https://zalo.me/${zaloPhone}`;
+  // Tự động hiển thị bong bóng lời chào sau 3 giây khi khách mới vào trang
+  useEffect(() => {
+    try {
+      if (sessionStorage.getItem(BUBBLE_DISMISS_SESSION_KEY) === '1') {
+        return;
+      }
+    } catch {
+      // ignore storage errors
+    }
+
+    const timer = setTimeout(() => {
+      setBubbleReady(true);
+    }, 3000);
+
+    return () => clearTimeout(timer);
+  }, []);
+
+  const showGreetingBubble = !isChatOpen && bubbleReady && !bubbleDismissed;
+
+  // Luân phiên 4 câu gợi ý sau mỗi 4.5 giây; tạm dừng khi hover, đóng bong bóng hoặc mở khung chat
+  useEffect(() => {
+    if (!showGreetingBubble || isBubbleHovered) {
+      return;
+    }
+
+    const intervalId = window.setInterval(() => {
+      setGreetingIndex((prev) => (prev + 1) % BUBBLE_GREETING_KEYS.length);
+    }, BUBBLE_ROTATE_INTERVAL_MS);
+
+    return () => window.clearInterval(intervalId);
+  }, [showGreetingBubble, isBubbleHovered]);
+
+  const handleOpenChat = () => {
+    setIsBubbleHovered(false);
+    setIsChatOpen(true);
+    setBubbleDismissed(true);
+  };
+
+  const handleDismissBubble = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    setIsBubbleHovered(false);
+    setBubbleDismissed(true);
+    try {
+      sessionStorage.setItem(BUBBLE_DISMISS_SESSION_KEY, '1');
+    } catch {
+      // ignore storage errors
+    }
+  };
 
   return (
-    <div className="fixed bottom-6 right-6 z-40 flex flex-col items-end gap-2.5 select-none">
-      {isExpanded && (
-        <div className="flex flex-col items-end gap-2 mb-1 animate-in fade-in slide-in-from-bottom-2 duration-200">
-          <a
-            href={zaloLink}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="flex items-center gap-2.5 bg-white text-gray-800 pl-3 pr-2 py-1.5 rounded-full shadow-lg border border-gray-200/90 hover:shadow-xl hover:border-blue-300 transition-all active:scale-95 group"
-            title="Chat Zalo tư vấn nhanh"
-          >
-            <span className="text-xs font-semibold group-hover:text-blue-600 transition-colors whitespace-nowrap">
-              Chat Zalo tư vấn
-            </span>
-            <div className="w-8 h-8 rounded-full bg-[#0068FF] text-white flex items-center justify-center font-bold text-xs shadow-xs group-hover:bg-[#0052cc]">
-              <svg className="w-4 h-4 fill-current" viewBox="0 0 24 24">
-                <path d="M12 2C6.48 2 2 6.03 2 11c0 2.87 1.5 5.43 3.86 7.03-.17.96-.68 2.5-1.54 3.52-.16.19-.03.48.21.48.33 0 1.95-.23 3.69-1.22.56.12 1.15.19 1.78.19 5.52 0 10-4.03 10-9s-4.48-9-10-9zm-2.8 11.2H7.6l2.9-4.7V8.4H6.8v1.3h2.1l-2.9 4.7v.1h3.2v-1.3zm3.5.1c-.4 0-.8-.1-1.1-.3-.3-.2-.5-.5-.7-.9l1.1-.6c.2.4.4.5.7.5.3 0 .5-.1.7-.2.1-.1.2-.3.2-.5 0-.2-.1-.4-.3-.5l-1.2-.5c-.4-.2-.8-.4-1-.7-.2-.3-.3-.7-.3-1.1 0-.5.2-1 .6-1.3.4-.3.9-.5 1.5-.5.5 0 .9.1 1.3.4.4.3.6.6.7 1l-1.1.6c-.2-.3-.4-.4-.7-.4-.2 0-.4.1-.5.2-.1.1-.2.2-.2.4 0 .2.1.3.3.4l1.2.5c.5.2.9.5 1.1.8.2.3.3.7.3 1.2 0 .5-.2 1-.6 1.3-.4.4-1 .6-1.6.6zm4.8 0h-3.4V8.4h1.4v3.8h2v1.1z" />
-              </svg>
-            </div>
-          </a>
+    <>
+      <ProductAdvisorChatbot
+        isOpen={isChatOpen}
+        onMinimize={() => setIsChatOpen(false)}
+        onClose={() => setIsChatOpen(false)}
+      />
 
-          <a
-            href={`tel:${rawHotline}`}
-            className="flex items-center gap-2.5 bg-white text-gray-800 pl-3 pr-2 py-1.5 rounded-full shadow-lg border border-gray-200/90 hover:shadow-xl hover:border-rose-300 transition-all active:scale-95 group"
-            title={`Gọi Hotline: ${hotline}`}
-          >
-            <span className="text-xs font-semibold group-hover:text-rose-600 transition-colors whitespace-nowrap">
-              Hotline: <strong className="text-rose-600 font-bold">{hotline}</strong>
-            </span>
-            <div className="w-8 h-8 rounded-full bg-rose-600 text-white flex items-center justify-center shadow-xs group-hover:bg-rose-700">
-              <Phone size={15} />
+      {/* Nút mở Chatbot dạng Mascot nổi sống động ở góc dưới bên phải (ẩn khi khung chat đang mở) */}
+      {!isChatOpen && (
+        <div className="fixed bottom-4 sm:bottom-5 right-4 sm:right-5 z-40 flex flex-col items-end select-none">
+          {/* Bong bóng lời chào tách khỏi luồng layout (absolute) để không làm rung lắc vị trí Mascot bên dưới */}
+          {showGreetingBubble && (
+            <div
+              onMouseEnter={() => setIsBubbleHovered(true)}
+              onMouseLeave={() => setIsBubbleHovered(false)}
+              className="kady-bubble-enter absolute bottom-full right-1 sm:right-2 mb-2.5"
+            >
+              <div className="flex items-center justify-between gap-2 bg-white text-slate-800 border border-slate-200/90 rounded-2xl rounded-br-sm pl-3 pr-2 py-2 shadow-xl w-max max-w-[230px]">
+                <button
+                  type="button"
+                  onClick={handleOpenChat}
+                  aria-label={t(BUBBLE_GREETING_KEYS[greetingIndex])}
+                  className="flex-1 min-w-0 text-left text-slate-700 hover:text-blue-600 transition-colors cursor-pointer"
+                >
+                  <span className="grid items-center">
+                    {BUBBLE_GREETING_KEYS.map((key, idx) => {
+                      const isActive = idx === greetingIndex;
+                      return (
+                        <span
+                          key={key}
+                          aria-hidden={!isActive}
+                          className={`col-start-1 row-start-1 text-[11.5px] font-semibold leading-snug transition-[opacity,transform] ease-out ${
+                            isActive
+                              ? 'opacity-100 translate-y-0 duration-300 delay-75'
+                              : 'opacity-0 translate-y-[4px] duration-150 pointer-events-none select-none'
+                          }`}
+                        >
+                          {t(key)}
+                        </span>
+                      );
+                    })}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDismissBubble}
+                  aria-label={t('chatbot.launcher_bubble_dismiss')}
+                  title={t('chatbot.launcher_bubble_dismiss')}
+                  className="w-5 h-5 rounded-full hover:bg-slate-100 text-slate-400 hover:text-slate-600 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+                >
+                  <X size={12} />
+                </button>
+              </div>
+              {/* Mũi tên nhỏ chỉ xuống linh vật */}
+              <span
+                aria-hidden="true"
+                className="absolute -bottom-1.5 right-6 w-3 h-3 bg-white border-r border-b border-slate-200/90 rotate-45"
+              />
             </div>
-          </a>
+          )}
+
+          {/* Cụm nút Mascot: wrapper ngoài xử lý hover/active scale, thẻ trong chạy CSS keyframes độc lập */}
+          <button
+            type="button"
+            onClick={handleOpenChat}
+            aria-label={t('chatbot.launcher_open_aria')}
+            title={t('chatbot.launcher_open_aria')}
+            className="kady-mascot-btn group flex flex-col items-center cursor-pointer transition-transform duration-200 hover:scale-105 active:scale-95 focus:outline-none"
+          >
+            {/* Khung ảnh linh vật bập bềnh (2.4s, 8px, ±2deg) và vẫy chào khi hover (0.55s, ±8deg) */}
+            <div className="kady-mascot-img relative w-16 h-16 sm:w-20 sm:h-20 drop-shadow-md group-hover:drop-shadow-xl transition-[filter] duration-200">
+              <KadyMascot
+                className="w-full h-full"
+                alt={t('chatbot.launcher_label')}
+              />
+              {/* Chấm xanh trạng thái online nhấp nháy nhẹ */}
+              <span className="absolute top-1 right-1 flex h-3.5 w-3.5">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                <span className="relative inline-flex rounded-full h-3.5 w-3.5 bg-emerald-500 border-2 border-white shadow-xs" />
+              </span>
+            </div>
+
+            {/* Bóng đổ oval mờ bên dưới co giãn đồng bộ ngược nhịp (2.4s) */}
+            <span
+              aria-hidden="true"
+              className="kady-mascot-shadow w-11 sm:w-12 h-2 rounded-full bg-slate-900/35 blur-[2px] -mt-1 mb-1"
+            />
+
+            {/* Nhãn bo tròn màu tối phía dưới nhân vật */}
+            <span className="inline-flex items-center gap-1.5 bg-slate-900 group-hover:bg-blue-700 text-white text-xs font-semibold px-3 py-1 rounded-full shadow-lg border border-slate-700/80 whitespace-nowrap transition-colors">
+              <span className="relative flex h-2 w-2 shrink-0">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-400" />
+              </span>
+              <span>{t('chatbot.launcher_label')}</span>
+            </span>
+          </button>
         </div>
       )}
-
-      <button
-        type="button"
-        onClick={() => setIsExpanded((prev) => !prev)}
-        className={`relative w-12 h-12 rounded-full shadow-xl flex items-center justify-center text-white transition-all transform duration-200 active:scale-90 ${
-          isExpanded
-            ? 'bg-gray-800 hover:bg-gray-900 rotate-90'
-            : 'bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 hover:shadow-2xl'
-        }`}
-        title={isExpanded ? 'Thu gọn hỗ trợ' : 'Mở kênh tư vấn'}
-      >
-        {isExpanded ? (
-          <X size={20} />
-        ) : (
-          <>
-            <Headphones size={22} />
-            <span className="absolute top-0 right-0 flex h-3.5 w-3.5">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-              <span className="relative inline-flex rounded-full h-3.5 w-3.5 bg-emerald-500 border-2 border-white"></span>
-            </span>
-          </>
-        )}
-      </button>
-    </div>
+    </>
   );
 }

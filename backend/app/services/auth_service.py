@@ -1,17 +1,22 @@
 import hashlib
 import hmac
+import logging
 import re
 import secrets
 import time
 import uuid
-from typing import Optional, Dict, Any, Tuple
+from typing import Any, Dict, Optional, Tuple
+
 from fastapi import HTTPException
 from fastapi.security import OAuth2PasswordRequestForm
-from app.models.user import User
-from app.schemas.user import UserCreate, UserUpdate, UserResponse
+
 from app.core.cache import fast_cache
-from app.core.security import get_password_hash, verify_password, create_access_token
+from app.core.security import create_access_token, get_password_hash, verify_password
+from app.models.user import User
+from app.schemas.user import UserCreate, UserResponse, UserUpdate
 from app.services.email_service import email_service
+
+logger = logging.getLogger(__name__)
 
 OTP_TTL_SECONDS = 300
 OTP_MAX_ATTEMPTS = 5
@@ -178,7 +183,10 @@ class AuthService:
             )
 
         if not email_sent:
-            print(f"[AuthService][OFFLINE OTP] Email: {clean_email} | OTP: {otp_code} (Hết hạn sau 5 phút)")
+            logger.info(
+                "[AuthService][OFFLINE OTP] Đã tạo mã xác nhận tạm thời cho email %s (hiệu lực 5 phút).",
+                clean_email,
+            )
             return {
                 "status": "success",
                 "message": f"Chế độ demo offline: Đã tạo mã xác nhận cho hộp thư {clean_email} (hết hạn sau 5 phút).",

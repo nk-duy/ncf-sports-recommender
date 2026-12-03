@@ -66,7 +66,10 @@ export function useOrderDetail(id: string) {
   }, [id, token]);
 
   useEffect(() => {
-    void fetchOrder();
+    const timer = setTimeout(() => {
+      void fetchOrder();
+    }, 0);
+    return () => clearTimeout(timer);
   }, [fetchOrder, isAuthenticated]);
 
   const handleReorder = () => {
@@ -262,7 +265,7 @@ export function useOrderDetail(id: string) {
           },
         });
         if (myRes.ok) {
-          const myReviews: any[] = await myRes.json();
+          const myReviews: SubmittedReviewData[] = await myRes.json();
           const cleanOrderId = ord._id.replace("#", "").trim();
           const matched = myReviews.find(
             (r) =>

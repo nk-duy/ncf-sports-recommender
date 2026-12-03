@@ -1,7 +1,7 @@
 'use client';
 
 interface ProductActionCommitmentsProps {
-  isReady: boolean;
+  isReady?: boolean;
   inStock: boolean;
   added: boolean;
   onAddToCart: () => void;
@@ -9,7 +9,6 @@ interface ProductActionCommitmentsProps {
 }
 
 export default function ProductActionCommitments({
-  isReady,
   inStock,
   added,
   onAddToCart,

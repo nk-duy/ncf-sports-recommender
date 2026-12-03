@@ -1,10 +1,12 @@
 import logging
+from typing import Any, Dict
+
 from fastapi import APIRouter, Depends
-from typing import List, Dict, Any
-from app.models.user import User
-from app.models.product import Product
-from app.models.interaction import Interaction
+
 from app.api.deps import get_current_active_user
+from app.models.interaction import Interaction
+from app.models.product import Product
+from app.models.user import User
 
 logger = logging.getLogger(__name__)
 router = APIRouter()

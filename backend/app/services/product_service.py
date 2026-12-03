@@ -1,7 +1,81 @@
-from typing import List, Optional, Dict, Any
-from app.models.product import Product
-from app.schemas.product import ProductCreate, ProductUpdate
+from typing import List, Optional, Dict, Any, Tuple
+from app.models.product import Product, ProductEditLog, VN_TZ, now_vn
+from app.models.user import User
+from app.schemas.product import ProductCreate, ProductUpdate, ProductResponse
 from datetime import datetime, timezone
+
+TRACKED_AUDIT_FIELDS = (
+    "name",
+    "price",
+    "import_price",
+    "stock",
+    "brand",
+    "sport_type",
+    "product_type",
+    "gender",
+    "discount_percent",
+    "discount_end_date",
+    "is_active",
+    "is_hidden",
+    "is_deleted",
+    "sizes",
+    "colors",
+    "category",
+    "description",
+    "image_url",
+)
+
+
+def _format_admin_actor(admin_user: Optional[User]) -> Tuple[str, Optional[str], Optional[str]]:
+    """Trích xuất danh tính quản trị viên từ đối tượng User đã xác thực qua JWT."""
+    if not admin_user:
+        return "Hệ thống", None, None
+    full_name = (admin_user.full_name or "").strip()
+    username = (admin_user.username or "").strip()
+    email = (admin_user.email or "").strip()
+    actor_label = full_name or username or email or "Quản trị viên"
+    actor_id = str(admin_user.id) if getattr(admin_user, "id", None) else None
+    return actor_label, actor_id, email or None
+
+
+def _normalize_for_compare(value: Any) -> Any:
+    """Chuẩn hóa giá trị để so sánh chính xác, tránh ghi log giả khi dữ liệu không thay đổi."""
+    if value is None:
+        return None
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, (int, float)):
+        return round(float(value), 2)
+    if isinstance(value, datetime):
+        dt = value if value.tzinfo is not None else value.replace(tzinfo=timezone.utc)
+        return dt.astimezone(timezone.utc).replace(microsecond=0).isoformat()
+    if isinstance(value, str):
+        cleaned = value.strip()
+        return cleaned if cleaned else None
+    if isinstance(value, list):
+        return [_normalize_for_compare(v) for v in value]
+    if hasattr(value, "model_dump"):
+        return value.model_dump()
+    if hasattr(value, "dict"):
+        return value.dict()
+    return value
+
+
+def _serialize_change_value(value: Any) -> Any:
+    """Chuẩn hóa giá trị lưu trong trường changes của edit_history (JSON-safe)."""
+    if value is None or isinstance(value, (bool, int, float, str)):
+        return value
+    if isinstance(value, datetime):
+        dt = value if value.tzinfo is not None else value.replace(tzinfo=timezone.utc)
+        return dt.astimezone(VN_TZ).isoformat()
+    if isinstance(value, list):
+        return [_serialize_change_value(v) for v in value]
+    if isinstance(value, dict):
+        return {str(k): _serialize_change_value(v) for k, v in value.items()}
+    if hasattr(value, "model_dump"):
+        return _serialize_change_value(value.model_dump())
+    return str(value)
+
 
 class ProductService:
     @staticmethod
@@ -29,10 +103,14 @@ class ProductService:
         gender: Optional[str] = None,
         is_promotion: Optional[bool] = None,
         include_hidden: bool = False,
-        include_deleted: bool = False
+        include_deleted: bool = False,
+        include_inactive: bool = False
     ) -> Dict[str, Any]:
         query: Dict[str, Any] = {}
         
+        if not include_inactive:
+            query["is_active"] = {"$ne": False}
+
         if not include_hidden:
             query["is_hidden"] = {"$ne": True}
             
@@ -148,6 +226,42 @@ class ProductService:
         return query
 
     @staticmethod
+    async def get_order_counts_map(product_ids: Optional[List[str]] = None) -> Dict[str, int]:
+        """Thống kê số lượng đơn hàng phát sinh theo từng product_id bằng 1 truy vấn aggregation duy nhất."""
+        from app.models.order import Order
+
+        col = Order.get_pymongo_collection()
+        pipeline: List[Dict[str, Any]] = []
+        if product_ids:
+            pipeline.append({"$match": {"items.product_id": {"$in": product_ids}}})
+        pipeline.append({"$unwind": "$items"})
+        if product_ids:
+            pipeline.append({"$match": {"items.product_id": {"$in": product_ids}}})
+        pipeline.extend([
+            {"$group": {"_id": "$items.product_id", "order_ids": {"$addToSet": "$_id"}}},
+            {"$project": {"order_count": {"$size": "$order_ids"}}},
+        ])
+
+        results = await col.aggregate(pipeline).to_list(length=None)
+        return {
+            str(row["_id"]): int(row.get("order_count", 0))
+            for row in results
+            if row.get("_id")
+        }
+
+    @staticmethod
+    def _to_product_response(
+        product: Product,
+        order_count: Optional[int] = None
+    ) -> ProductResponse:
+        """Chuyển đổi Beanie Document sang ProductResponse kèm metadata đơn hàng nếu có."""
+        data = product.model_dump()
+        if order_count is not None:
+            data["order_count"] = order_count
+            data["has_orders"] = order_count > 0
+        return ProductResponse.model_validate(data)
+
+    @staticmethod
     async def get_products_with_count(
         skip: int = 0,
         limit: int = 20,
@@ -164,13 +278,16 @@ class ProductService:
         is_promotion: Optional[bool] = None,
         sort_by: Optional[str] = None,
         include_hidden: bool = False,
-        include_deleted: bool = False
-    ) -> tuple[List[Product], int]:
+        include_deleted: bool = False,
+        include_inactive: bool = False,
+        include_order_stats: bool = False
+    ) -> tuple[List[Any], int]:
         query = ProductService._build_query(
             category=category, product_type=product_type, sport_type=sport_type, search=search,
             brand=brand, min_price=min_price, max_price=max_price,
             sizes=sizes, colors=colors, gender=gender, is_promotion=is_promotion,
-            include_hidden=include_hidden, include_deleted=include_deleted
+            include_hidden=include_hidden, include_deleted=include_deleted,
+            include_inactive=include_inactive
         )
         find_query = Product.find(query)
         total = await find_query.count()
@@ -195,6 +312,19 @@ class ProductService:
         if not include_hidden:
             for p in products:
                 ProductService._enforce_discount(p)
+
+        if include_order_stats and products:
+            pids = [p.product_id for p in products if p.product_id]
+            order_counts_map = await ProductService.get_order_counts_map(pids)
+            enriched = [
+                ProductService._to_product_response(
+                    p,
+                    order_count=order_counts_map.get(p.product_id, 0)
+                )
+                for p in products
+            ]
+            return enriched, total
+
         return products, total
 
     @staticmethod
@@ -214,20 +344,28 @@ class ProductService:
         is_promotion: Optional[bool] = None,
         sort_by: Optional[str] = None,
         include_hidden: bool = False,
-        include_deleted: bool = False
+        include_deleted: bool = False,
+        include_inactive: bool = False
     ) -> List[Product]:
         products, _ = await ProductService.get_products_with_count(
             skip=skip, limit=limit, category=category, product_type=product_type, sport_type=sport_type,
             search=search, brand=brand, min_price=min_price, max_price=max_price,
             sizes=sizes, colors=colors, gender=gender, is_promotion=is_promotion,
             sort_by=sort_by,
-            include_hidden=include_hidden, include_deleted=include_deleted
+            include_hidden=include_hidden, include_deleted=include_deleted,
+            include_inactive=include_inactive
         )
         return products
 
     @staticmethod
     async def get_featured_products(limit: int = 5) -> List[Product]:
-        products = await Product.find({"rating": {"$gte": 4.0}, "image_url": {"$ne": ""}, "is_hidden": {"$ne": True}}).limit(limit).to_list()
+        products = await Product.find({
+            "rating": {"$gte": 4.0},
+            "image_url": {"$ne": ""},
+            "is_active": {"$ne": False},
+            "is_hidden": {"$ne": True},
+            "is_deleted": {"$ne": True},
+        }).limit(limit).to_list()
         import random
         if products:
             random.shuffle(products)
@@ -257,7 +395,10 @@ class ProductService:
         return product
 
     @staticmethod
-    async def create_product(product_data: ProductCreate) -> Optional[Product]:
+    async def create_product(
+        product_data: ProductCreate,
+        admin_user: Optional[User] = None
+    ) -> Optional[Product]:
         import uuid
         product_data.product_id = (product_data.product_id or "").strip()
         if not product_data.product_id:
@@ -270,6 +411,11 @@ class ProductService:
         product_data.name = (product_data.name or "").strip()
         if product_data.brand is not None:
             product_data.brand = product_data.brand.strip() or None
+
+        # Chuẩn hóa giá nhập và trạng thái kinh doanh
+        product_data.import_price = max(0.0, float(product_data.import_price or 0.0))
+        if product_data.is_active is None:
+            product_data.is_active = True
 
         # Đồng bộ category và sub_category
         clean_categories = [c.strip() for c in (product_data.category or []) if c and isinstance(c, str) and c.strip()]
@@ -289,14 +435,13 @@ class ProductService:
         product_data.image_url = primary_img
         product_data.images = clean_images
 
-        now = datetime.now(timezone.utc)
-        if not product_data.created_at:
-            product_data.created_at = now
-        if not product_data.updated_at:
-            product_data.updated_at = now
+        now = now_vn()
+        actor_label, actor_id, actor_email = _format_admin_actor(admin_user)
 
-        if product_data.rating is None or product_data.rating <= 0:
-            product_data.rating = 5.0
+        if product_data.reviews_count is None or product_data.reviews_count < 0:
+            product_data.reviews_count = 0
+        if product_data.reviews_count == 0 or product_data.rating is None or product_data.rating < 0:
+            product_data.rating = 0.0
 
         if product_data.variants and len(product_data.variants) > 0:
             product_data.stock = sum(
@@ -322,21 +467,51 @@ class ProductService:
         else:
             product_data.stock = max(0, product_data.stock or 0)
 
-        new_product = Product(**product_data.dict())
+        payload = product_data.model_dump()
+        # Luôn ghi đè thông tin audit từ JWT token, không tin dữ liệu client gửi lên
+        payload["created_at"] = now
+        payload["updated_at"] = now
+        payload["updated_by"] = actor_label
+        payload["edit_history"] = [
+            ProductEditLog(
+                edited_by=actor_label,
+                edited_by_id=actor_id,
+                edited_by_email=actor_email,
+                edited_at=now,
+                action="create",
+                changes={
+                    "name": {"old": None, "new": payload["name"]},
+                    "price": {"old": None, "new": payload["price"]},
+                    "import_price": {"old": None, "new": payload["import_price"]},
+                    "stock": {"old": None, "new": payload["stock"]},
+                }
+            )
+        ]
+
+        new_product = Product(**payload)
         await new_product.insert()
         return new_product
 
     @staticmethod
-    async def update_product(product_id: str, product_data: ProductUpdate) -> Optional[Product]:
+    async def update_product(
+        product_id: str,
+        product_data: ProductUpdate,
+        admin_user: Optional[User] = None
+    ) -> Optional[Product]:
         product = await ProductService.get_product_by_id(product_id)
         if not product:
             return None
         
-        update_data = product_data.dict(exclude_unset=True)
-        update_data["updated_at"] = datetime.now(timezone.utc)
+        update_data = product_data.model_dump(exclude_unset=True)
+        # Tuyệt đối không nhận các trường lưu vết từ request body
+        for forbidden_key in ("updated_by", "updated_at", "edit_history", "created_at"):
+            update_data.pop(forbidden_key, None)
 
         if "name" in update_data and isinstance(update_data["name"], str):
             update_data["name"] = update_data["name"].strip()
+
+        if "import_price" in update_data and update_data["import_price"] is not None:
+            update_data["import_price"] = max(0.0, float(update_data["import_price"]))
 
         if "category" in update_data and isinstance(update_data["category"], list):
             clean_cats = [c.strip() for c in update_data["category"] if c and isinstance(c, str) and c.strip()]
@@ -359,11 +534,122 @@ class ProductService:
         elif "stock" in update_data and update_data["stock"] is not None:
             update_data["stock"] = max(0, int(update_data["stock"]))
 
+        # So sánh và ghi nhận chi tiết các trường thay đổi thực sự
+        changes: Dict[str, Dict[str, Any]] = {}
+        for field in TRACKED_AUDIT_FIELDS:
+            if field not in update_data:
+                continue
+            old_val = getattr(product, field, None)
+            new_val = update_data[field]
+            if _normalize_for_compare(old_val) != _normalize_for_compare(new_val):
+                changes[field] = {
+                    "old": _serialize_change_value(old_val),
+                    "new": _serialize_change_value(new_val),
+                }
+
+        # Kiểm tra thay đổi biến thể nếu có
+        if "variants" in update_data:
+            old_vars = getattr(product, "variants", None) or []
+            new_vars = update_data["variants"] or []
+            if _normalize_for_compare(old_vars) != _normalize_for_compare(new_vars):
+                changes["variants"] = {
+                    "old": f"{len(old_vars)} phân loại",
+                    "new": f"{len(new_vars)} phân loại",
+                }
+
+        now = now_vn()
+        actor_label, actor_id, actor_email = _format_admin_actor(admin_user)
+
         for key, value in update_data.items():
             setattr(product, key, value)
+
+        product.updated_at = now
+        product.updated_by = actor_label
+
+        if changes:
+            history = list(product.edit_history or [])
+            action_type = "status_change" if set(changes.keys()) <= {"is_active", "is_hidden", "is_deleted"} else "update"
+            history.append(
+                ProductEditLog(
+                    edited_by=actor_label,
+                    edited_by_id=actor_id,
+                    edited_by_email=actor_email,
+                    edited_at=now,
+                    action=action_type,
+                    changes=changes,
+                )
+            )
+            product.edit_history = history
             
         await product.save()
         return product
+
+    @staticmethod
+    async def update_product_status(
+        product_id: str,
+        is_active: bool,
+        admin_user: Optional[User] = None
+    ) -> Optional[Product]:
+        """Chuyển trạng thái Ngừng kinh doanh / Mở bán lại và tự động lưu vết chỉnh sửa."""
+        product = await ProductService.get_product_by_id(product_id)
+        if not product:
+            return None
+
+        old_active = True if product.is_active is None else bool(product.is_active)
+        new_active = bool(is_active)
+
+        now = now_vn()
+        actor_label, actor_id, actor_email = _format_admin_actor(admin_user)
+
+        product.is_active = new_active
+        product.updated_at = now
+        product.updated_by = actor_label
+
+        if old_active != new_active:
+            history = list(product.edit_history or [])
+            history.append(
+                ProductEditLog(
+                    edited_by=actor_label,
+                    edited_by_id=actor_id,
+                    edited_by_email=actor_email,
+                    edited_at=now,
+                    action="status_change",
+                    changes={
+                        "is_active": {
+                            "old": old_active,
+                            "new": new_active,
+                        }
+                    },
+                )
+            )
+            product.edit_history = history
+
+        await product.save()
+        return product
+
+    @staticmethod
+    async def get_product_history(product_id: str) -> Optional[Dict[str, Any]]:
+        """Lấy lịch sử chỉnh sửa của sản phẩm (sắp xếp mới nhất lên đầu)."""
+        product = await ProductService.get_product_by_id(product_id)
+        if not product:
+            return None
+
+        history = list(product.edit_history or [])
+        history.sort(
+            key=lambda item: (
+                item.edited_at.replace(tzinfo=timezone.utc)
+                if item.edited_at and item.edited_at.tzinfo is None
+                else (item.edited_at or datetime.min.replace(tzinfo=timezone.utc))
+            ),
+            reverse=True,
+        )
+        return {
+            "product_id": product.product_id,
+            "name": product.name,
+            "updated_by": product.updated_by,
+            "updated_at": product.updated_at,
+            "edit_history": history,
+        }
 
     @staticmethod
     async def check_product_dependencies(product_id: str) -> Dict[str, Any]:
@@ -387,30 +673,50 @@ class ProductService:
 
         ai_warning = None
         if interaction_count > 0:
-            ai_warning = f"Sản phẩm này đang có {interaction_count} lượt tương tác trong mô hình gợi ý AI. Bạn nên sử dụng tính năng Ẩn hoặc Thùng rác thay vì Xóa vĩnh viễn để bảo toàn độ chính xác của AI."
+            ai_warning = f"Sản phẩm này đang có {interaction_count} lượt tương tác trong mô hình gợi ý AI. Bạn nên sử dụng tính năng Ngừng kinh doanh thay vì Xóa vĩnh viễn để bảo toàn độ chính xác của AI."
+
+        if order_count > 0:
+            reason_msg = (
+                f"Không thể xóa sản phẩm đã phát sinh đơn hàng ({order_count} đơn). "
+                "Vui lòng chuyển sang trạng thái Ngừng kinh doanh."
+            )
+        elif not can_delete:
+            reason_msg = (
+                f"Sản phẩm này đã có dữ liệu liên quan ({', '.join(reasons)}). "
+                "Vui lòng chuyển sang trạng thái Ngừng kinh doanh thay vì xóa vĩnh viễn để bảo toàn hệ thống."
+            )
+        else:
+            reason_msg = None
 
         return {
             "can_delete": can_delete,
+            "has_orders": order_count > 0,
             "order_count": order_count,
             "review_count": review_count,
             "interaction_count": interaction_count,
             "ai_warning": ai_warning,
-            "reason": f"Sản phẩm này đã có lịch sử kinh doanh ({', '.join(reasons)}). Không thể xóa vĩnh viễn để tránh làm sai lệch báo cáo doanh thu và làm lỗi ma trận trọng số của mô hình gợi ý AI." if not can_delete else None
+            "reason": reason_msg,
         }
 
     @staticmethod
-    async def delete_product(product_id: str, force: bool = False) -> tuple[bool, Optional[str]]:
+    async def delete_product(product_id: str, force: bool = False) -> tuple[bool, Optional[str], int]:
         product = await Product.find_one(Product.product_id == product_id)
         if not product:
-            return False, "Không tìm thấy sản phẩm"
+            return False, "Không tìm thấy sản phẩm", 404
 
-        # Kiểm tra ràng buộc dữ liệu
+        # Kiểm tra ràng buộc dữ liệu (đặc biệt kiểm tra đơn hàng trong collection `orders`)
         dep_check = await ProductService.check_product_dependencies(product_id)
+
+        # Tuyệt đối chặn xóa sản phẩm đã có người mua (kể cả khi truyền force=True)
+        if dep_check["order_count"] > 0:
+            return False, dep_check["reason"], 409
+
+        # Bảo vệ dữ liệu đánh giá & tương tác NCF
         if not dep_check["can_delete"] and not force:
-            return False, dep_check["reason"]
+            return False, dep_check["reason"], 409
         
         await product.delete()
-        return True, None
+        return True, None, 200
 
     @staticmethod
     async def get_distinct_brands() -> List[str]:

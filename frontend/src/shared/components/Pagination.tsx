@@ -2,6 +2,7 @@
 
 import React from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { useLanguage } from '@/shared/context/LanguageContext';
 
 export interface PaginationProps {
   currentPage: number;
@@ -22,6 +23,7 @@ export default function Pagination({
   showEllipsis = false,
   className = '',
 }: PaginationProps) {
+  const { t } = useLanguage();
   if (totalPages <= 1) return null;
 
   // Tính toán danh sách số trang cần hiển thị
@@ -70,7 +72,7 @@ export default function Pagination({
         onClick={() => onPageChange(Math.max(1, currentPage - 1))}
         disabled={currentPage <= 1}
         className="w-10 h-10 flex items-center justify-center border border-gray-300 bg-white text-gray-900 rounded-[2px] hover:border-[#ea9e48] hover:text-[#ea9e48] disabled:opacity-30 disabled:cursor-not-allowed disabled:hover:border-gray-300 disabled:hover:text-gray-900 transition-colors shadow-2xs"
-        aria-label="Trang trước"
+        aria-label={t('catalog.prev_page', 'Trang trước')}
       >
         <ChevronLeft size={18} strokeWidth={2.4} />
       </button>
@@ -113,7 +115,7 @@ export default function Pagination({
         onClick={() => onPageChange(Math.min(totalPages, currentPage + 1))}
         disabled={currentPage >= totalPages}
         className="w-10 h-10 flex items-center justify-center border border-gray-300 bg-white text-gray-900 rounded-[2px] hover:border-[#ea9e48] hover:text-[#ea9e48] disabled:opacity-30 disabled:cursor-not-allowed disabled:hover:border-gray-300 disabled:hover:text-gray-900 transition-colors shadow-2xs"
-        aria-label="Trang sau"
+        aria-label={t('catalog.next_page', 'Trang sau')}
       >
         <ChevronRight size={18} strokeWidth={2.4} />
       </button>

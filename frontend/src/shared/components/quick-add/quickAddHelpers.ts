@@ -31,3 +31,24 @@ export function computeAvailableColors(product: QuickAddProduct | null): string[
   if (product.colors && product.colors.length > 0) return product.colors;
   return [];
 }
+
+export function resolvePreferredSize(
+  availableSizes: string[],
+  preferredSize?: string
+): string {
+  if (preferredSize && availableSizes.length > 0) {
+    const target = preferredSize.trim().toUpperCase();
+    const candidateAliases = [target];
+    if (target === 'XXL') candidateAliases.push('2XL');
+    if (target === '2XL') candidateAliases.push('XXL');
+    if (/^\d+(\.\d+)?$/.test(target)) {
+      candidateAliases.push(`EU ${target}`);
+    }
+
+    for (const alias of candidateAliases) {
+      const matched = availableSizes.find((s) => s.trim().toUpperCase() === alias);
+      if (matched) return matched;
+    }
+  }
+  return availableSizes.length === 1 ? availableSizes[0] : '';
+}

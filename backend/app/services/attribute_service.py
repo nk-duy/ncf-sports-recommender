@@ -1,6 +1,7 @@
-from typing import List, Dict, Any
 from datetime import datetime
-from app.models.attribute import ProductAttributes, AttributeColor
+from typing import List
+
+from app.models.attribute import AttributeColor, ProductAttributes
 
 DEFAULT_BRANDS = [
     'Nike', 'Adidas', 'Puma', 'Yonex', 'Lining', 'Mizuno', 'Kamito', 'Victor', 'Asics', 'Under Armour', 'Decathlon'

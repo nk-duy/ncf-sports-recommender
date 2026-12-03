@@ -13,11 +13,14 @@ import {
   ShoppingBag,
   ArrowRight
 } from 'lucide-react';
+import { useLanguage } from '@/shared/context/LanguageContext';
 
 interface SportQuickItem {
+  id: string;
   name: string;
   sportType: string;
   badge?: string;
+  badgeKey?: string;
   badgeColor?: string;
   icon: React.ComponentType<{ className?: string }>;
   colorClass: string;
@@ -27,9 +30,11 @@ interface SportQuickItem {
 
 const SPORTS_LIST: SportQuickItem[] = [
   {
+    id: 'pickleball',
     name: 'Pickleball',
     sportType: 'Pickleball',
     badge: 'XU HƯỚNG',
+    badgeKey: 'home.sports_nav.badge_trending',
     badgeColor: 'bg-amber-500 text-white',
     icon: Activity,
     colorClass: 'text-amber-500',
@@ -37,6 +42,7 @@ const SPORTS_LIST: SportQuickItem[] = [
     slogan: 'Vợt sợi carbon, bóng thi đấu',
   },
   {
+    id: 'badminton',
     name: 'Cầu Lông',
     sportType: 'Cầu lông',
     badge: 'HOT',
@@ -47,6 +53,7 @@ const SPORTS_LIST: SportQuickItem[] = [
     slogan: 'Vợt công thủ, cước trợ lực',
   },
   {
+    id: 'running',
     name: 'Chạy Bộ',
     sportType: 'Chạy bộ',
     badge: 'MARATHON',
@@ -57,6 +64,7 @@ const SPORTS_LIST: SportQuickItem[] = [
     slogan: 'Giày đĩa đệm carbon, đồ nhẹ',
   },
   {
+    id: 'football',
     name: 'Bóng Đá',
     sportType: 'Đá bóng',
     icon: Trophy,
@@ -65,6 +73,7 @@ const SPORTS_LIST: SportQuickItem[] = [
     slogan: 'Giày đinh FG/TF, bóng tiêu chuẩn',
   },
   {
+    id: 'volleyball',
     name: 'Bóng Chuyền',
     sportType: 'Bóng chuyền',
     icon: Flame,
@@ -73,6 +82,7 @@ const SPORTS_LIST: SportQuickItem[] = [
     slogan: 'Giày bọc mắt cá, bóng thi đấu',
   },
   {
+    id: 'outdoor',
     name: 'Dã Ngoại & Cắm Trại',
     sportType: 'Dã ngoại',
     icon: Compass,
@@ -81,6 +91,7 @@ const SPORTS_LIST: SportQuickItem[] = [
     slogan: 'Lều trại, phụ kiện sinh tồn',
   },
   {
+    id: 'gym',
     name: 'Gym & Thể Hình',
     sportType: 'Gym & Fitness',
     icon: Dumbbell,
@@ -89,6 +100,7 @@ const SPORTS_LIST: SportQuickItem[] = [
     slogan: 'Đồ tập co giãn, dây kháng lực',
   },
   {
+    id: 'accessories',
     name: 'Phụ Kiện Thể Thao',
     sportType: 'Phụ kiện',
     icon: ShoppingBag,
@@ -99,6 +111,8 @@ const SPORTS_LIST: SportQuickItem[] = [
 ];
 
 export default function QuickSportsNav() {
+  const { t } = useLanguage();
+
   return (
     <section className="w-full bg-white border-b border-slate-100 py-6 sm:py-8">
       <div className="w-full mx-auto px-4 sm:px-8 lg:px-12 xl:px-16">
@@ -107,10 +121,10 @@ export default function QuickSportsNav() {
         <div className="flex items-center justify-between mb-4 sm:mb-6">
           <div>
             <h3 className="text-xs font-black uppercase tracking-[3px] text-slate-400">
-              Chọn Nhanh Theo Môn Thể Thao
+              {t('home.sports_nav.title')}
             </h3>
             <p className="text-xs text-slate-500 mt-0.5 hidden sm:block">
-              Khám phá trọn bộ dụng cụ và trang phục chuyên nghiệp theo từng bộ môn bạn yêu thích
+              {t('home.sports_nav.subtitle')}
             </p>
           </div>
 
@@ -118,25 +132,25 @@ export default function QuickSportsNav() {
             href="/san-pham"
             className="inline-flex items-center gap-1 text-xs font-bold text-blue-600 hover:text-blue-700 transition"
           >
-            <span>Tất cả bộ môn</span>
+            <span>{t('home.sports_nav.view_all')}</span>
             <ArrowRight size={14} />
           </Link>
         </div>
 
         {/* Responsive Grid / Horizontal Scroll for Mobile */}
         <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3 sm:gap-4">
-          {SPORTS_LIST.map((sport, index) => {
+          {SPORTS_LIST.map((sport) => {
             const Icon = sport.icon;
             return (
               <Link
-                key={index}
+                key={sport.id}
                 href={`/san-pham?sport_type=${encodeURIComponent(sport.sportType)}`}
                 className={`group relative flex flex-col items-center text-center p-3 sm:p-3.5 rounded-2xl bg-gradient-to-b ${sport.bgGradient} border hover:border-slate-300 hover:shadow-md hover:-translate-y-0.5 transition-all duration-300 overflow-hidden`}
               >
                 {/* Badge if available */}
                 {sport.badge && (
                   <span className={`absolute top-2 right-2 px-1.5 py-0.5 rounded text-[9px] font-black uppercase tracking-wider ${sport.badgeColor} shadow-xs`}>
-                    {sport.badge}
+                    {sport.badgeKey ? t(sport.badgeKey, sport.badge) : sport.badge}
                   </span>
                 )}
 
@@ -147,12 +161,12 @@ export default function QuickSportsNav() {
 
                 {/* Sport Name */}
                 <h4 className="text-xs font-bold text-slate-900 group-hover:text-blue-600 transition-colors line-clamp-1">
-                  {sport.name}
+                  {t(`home.sports_nav.${sport.id}.name`, sport.name)}
                 </h4>
 
                 {/* Subtle Slogan */}
                 <p className="text-[10px] text-slate-500 line-clamp-1 mt-0.5 font-medium">
-                  {sport.slogan}
+                  {t(`home.sports_nav.${sport.id}.slogan`, sport.slogan)}
                 </p>
               </Link>
             );

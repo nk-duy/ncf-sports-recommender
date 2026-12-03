@@ -29,7 +29,10 @@ export function useAdminVouchers() {
   }, []);
 
   useEffect(() => {
-    fetchVouchers();
+    const timer = setTimeout(() => {
+      void fetchVouchers();
+    }, 0);
+    return () => clearTimeout(timer);
   }, [fetchVouchers]);
 
   const handleCreate = () => {

@@ -3,7 +3,7 @@
 import { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, Eye, RotateCcw } from "lucide-react";
 import { Table } from "@mantine/core";
 import { useAuthStore } from "@/shared/store/authStore";
 import { notifications } from "@mantine/notifications";
@@ -125,7 +125,7 @@ export default function RecentOrders() {
               <Table.Th className="text-xs font-bold text-gray-500 uppercase tracking-wider">Sản Phẩm Tóm Tắt</Table.Th>
               <Table.Th className="text-xs font-bold text-gray-500 uppercase tracking-wider">Tổng Tiền</Table.Th>
               <Table.Th className="text-xs font-bold text-gray-500 uppercase tracking-wider">Trạng Thái</Table.Th>
-              <Table.Th className="text-xs font-bold text-gray-500 uppercase tracking-wider pr-6 text-right">Thao Tác</Table.Th>
+              <Table.Th ta="right" className="text-xs font-bold text-gray-500 uppercase tracking-wider pr-6 !text-right">Thao Tác</Table.Th>
             </Table.Tr>
           </Table.Thead>
           <Table.Tbody>
@@ -169,26 +169,31 @@ export default function RecentOrders() {
                     </Table.Td>
                     <Table.Td className="pr-6 py-4 text-right">
                       <div className="flex items-center justify-end gap-2">
+                        <Link
+                          href={`/tai-khoan/orders/${order._id}`}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-gray-200 bg-white hover:bg-gray-50 text-gray-700 text-xs font-semibold rounded-lg transition-colors shadow-2xs whitespace-nowrap"
+                        >
+                          <Eye size={14} className="text-gray-500 shrink-0" />
+                          <span>Chi tiết đơn</span>
+                        </Link>
                         <button
                           type="button"
                           onClick={() => reorderItemsToCart(order, (href) => router.push(href))}
-                          className="px-3 py-1.5 border border-blue-200 bg-blue-50/50 hover:bg-blue-100 text-blue-700 text-xs font-semibold rounded-md transition-colors"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-blue-200 bg-blue-50/70 hover:bg-blue-100 text-blue-700 text-xs font-semibold rounded-lg transition-colors shadow-2xs whitespace-nowrap cursor-pointer"
                         >
-                          Mua lại
+                          <RotateCcw size={14} className="text-blue-600 shrink-0" />
+                          <span>Mua lại</span>
                         </button>
                         {["pending", "chờ duyệt", "chờ xác nhận"].includes((order.status || "").toLowerCase()) && (
                           <button
                             type="button"
                             onClick={() => handleCancelOrder(order._id)}
                             disabled={cancellingId === order._id}
-                            className="px-3 py-1.5 border border-red-200 text-red-600 hover:bg-red-50 text-xs font-semibold rounded-md transition-colors disabled:opacity-50"
+                            className="inline-flex items-center px-3 py-1.5 border border-red-200 text-red-600 hover:bg-red-50 text-xs font-semibold rounded-lg transition-colors disabled:opacity-50 whitespace-nowrap cursor-pointer"
                           >
                             {cancellingId === order._id ? "Đang hủy..." : "Hủy đơn"}
                           </button>
                         )}
-                        <Link href={`/tai-khoan/orders/${order._id}`} className="inline-block px-3.5 py-1.5 bg-blue-600 text-white text-xs font-semibold rounded-md hover:bg-blue-700 transition-colors shadow-2xs">
-                          Chi tiết
-                        </Link>
                       </div>
                     </Table.Td>
                   </Table.Tr>

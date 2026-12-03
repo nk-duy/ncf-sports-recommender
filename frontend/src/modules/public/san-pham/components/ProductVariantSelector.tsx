@@ -1,5 +1,8 @@
 'use client';
 
+import { useState } from 'react';
+import { notifications } from '@mantine/notifications';
+
 interface ProductVariantSelectorProps {
   colors?: string[];
   selectedColor: string;
@@ -12,6 +15,7 @@ interface ProductVariantSelectorProps {
   hasVariants: boolean;
   quantity: number;
   effectiveStock: number;
+  onChangeQuantity: (nextQty: number) => void;
   onDecrementQuantity: () => void;
   onIncrementQuantity: () => void;
   errorMsg: string;
@@ -29,10 +33,41 @@ export default function ProductVariantSelector({
   hasVariants,
   quantity,
   effectiveStock,
+  onChangeQuantity,
   onDecrementQuantity,
   onIncrementQuantity,
   errorMsg,
 }: ProductVariantSelectorProps) {
+  const [editingDraft, setEditingDraft] = useState<string | null>(null);
+  const displayValue = editingDraft ?? String(quantity);
+
+  const isOutOfStock = effectiveStock <= 0;
+  const canDecrement = !isOutOfStock && quantity > 1;
+  const canIncrement = !isOutOfStock && quantity < effectiveStock;
+
+  const commitQuantity = () => {
+    if (editingDraft === null) return;
+    const trimmed = editingDraft.trim();
+    setEditingDraft(null);
+
+    const parsed = parseInt(trimmed, 10);
+    if (!trimmed || Number.isNaN(parsed) || parsed < 1) {
+      onChangeQuantity(1);
+      return;
+    }
+
+    if (effectiveStock > 0 && parsed > effectiveStock) {
+      onChangeQuantity(effectiveStock);
+      notifications.show({
+        title: 'Giới hạn tồn kho',
+        message: `Phân loại này chỉ còn tối đa ${effectiveStock} sản phẩm trong kho.`,
+        color: 'orange',
+      });
+      return;
+    }
+
+    onChangeQuantity(parsed);
+  };
   return (
     <>
       {errorMsg && (
@@ -152,19 +187,71 @@ export default function ProductVariantSelector({
       <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
         <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
           <span className="text-xs font-bold text-slate-900">Số lượng:</span>
-          <div className="flex items-center border border-slate-200 rounded-lg bg-slate-50 overflow-hidden h-8 sm:h-9">
+          <div className={`flex items-center border border-slate-200 rounded-lg bg-slate-50 overflow-hidden h-8 sm:h-9 ${isOutOfStock ? 'opacity-60' : ''}`}>
             <button
               type="button"
-              onClick={onDecrementQuantity}
-              className="w-7 sm:w-8 h-full flex items-center justify-center text-slate-600 hover:bg-slate-200 font-bold transition-colors cursor-pointer"
+              disabled={!canDecrement}
+              onClick={() => {
+                setEditingDraft(null);
+                onDecrementQuantity();
+              }}
+              aria-label="Giảm số lượng"
+              className="w-7 sm:w-8 h-full flex items-center justify-center text-slate-600 hover:bg-slate-200 font-bold transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent"
             >
               -
             </button>
-            <span className="w-8 sm:w-9 text-center font-bold text-xs text-slate-900">{quantity}</span>
+            <input
+              type="text"
+              inputMode="numeric"
+              pattern="[0-9]*"
+              disabled={isOutOfStock}
+              value={displayValue}
+              aria-label="Số lượng sản phẩm"
+              onChange={(e) => {
+                const sanitized = e.target.value.replace(/[^0-9]/g, '');
+                if (e.target.value !== sanitized) {
+                  e.target.value = sanitized;
+                }
+                setEditingDraft(sanitized);
+              }}
+              onBlur={commitQuantity}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  e.currentTarget.blur();
+                  return;
+                }
+                const allowedControlKeys = [
+                  'Backspace',
+                  'Delete',
+                  'Tab',
+                  'Escape',
+                  'ArrowLeft',
+                  'ArrowRight',
+                  'Home',
+                  'End',
+                ];
+                if (
+                  allowedControlKeys.includes(e.key) ||
+                  ((e.ctrlKey || e.metaKey) && ['a', 'c', 'v', 'x', 'z'].includes(e.key.toLowerCase()))
+                ) {
+                  return;
+                }
+                if (!/^[0-9]$/.test(e.key)) {
+                  e.preventDefault();
+                }
+              }}
+              className="w-10 sm:w-12 h-full text-center font-bold text-xs text-slate-900 bg-white border-x border-slate-200 focus:outline-none focus:bg-blue-50/70 tabular-nums disabled:bg-slate-100 disabled:text-slate-400"
+            />
             <button
               type="button"
-              onClick={onIncrementQuantity}
-              className="w-7 sm:w-8 h-full flex items-center justify-center text-slate-600 hover:bg-slate-200 font-bold transition-colors cursor-pointer"
+              disabled={!canIncrement}
+              onClick={() => {
+                setEditingDraft(null);
+                onIncrementQuantity();
+              }}
+              aria-label="Tăng số lượng"
+              className="w-7 sm:w-8 h-full flex items-center justify-center text-slate-600 hover:bg-slate-200 font-bold transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent"
             >
               +
             </button>

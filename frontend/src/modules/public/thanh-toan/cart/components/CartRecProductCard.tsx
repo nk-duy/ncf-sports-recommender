@@ -98,10 +98,16 @@ export default function CartRecProductCard({
             </div>
           )}
 
-          <div className="flex items-center gap-1 mt-1.5 text-xs text-gray-500 tabular-nums">
-            <Star size={12} className="text-yellow-400 fill-yellow-400" />
-            <span>{(p.rating || 0).toFixed(1)}</span>
-            <span className="text-gray-400">({p.reviews_count || 0})</span>
+          <div className="flex items-center gap-1 mt-1.5 text-xs tabular-nums">
+            {(p.reviews_count ?? 0) > 0 ? (
+              <>
+                <Star size={12} className="text-amber-400 fill-amber-400 shrink-0" />
+                <span className="font-semibold text-amber-600">{Number(p.rating ?? 0).toFixed(1)}</span>
+                <span className="text-gray-400">({p.reviews_count})</span>
+              </>
+            ) : (
+              <span className="text-[11px] text-gray-400">Chưa có đánh giá</span>
+            )}
           </div>
           <div className="flex items-baseline gap-2 mt-2">
             <span className="text-base font-bold text-blue-600 tabular-nums">{formatVND(salePrice)}</span>

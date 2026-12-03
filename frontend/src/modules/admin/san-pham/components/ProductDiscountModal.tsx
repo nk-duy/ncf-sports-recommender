@@ -4,7 +4,7 @@ import React from 'react';
 interface ProductDiscountModalProps {
   isOpen: boolean;
   onClose: () => void;
-  selectedProduct: any;
+  selectedProduct: { name?: string } | null;
   discountValue: number;
   setDiscountValue: (val: number) => void;
   discountEndDate: string;

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { CheckCircle2, ChevronLeft, ChevronRight, Quote, ShoppingBag, Star } from 'lucide-react';
 import { resolveApiBaseUrl } from '@/shared/lib/apiUrl';
+import { useLanguage } from '@/shared/context/LanguageContext';
 
 interface FeaturedReview {
   id: string;
@@ -63,6 +64,7 @@ function Stars({ count }: { count: number }) {
 }
 
 export default function Testimonials() {
+  const { language, t: translate } = useLanguage();
   const [reviews, setReviews] = useState<FeaturedReview[]>(FALLBACK_TESTIMONIALS);
   const [current, setCurrent] = useState(0);
   const [animating, setAnimating] = useState(false);
@@ -107,7 +109,11 @@ export default function Testimonials() {
     if (!dateStr) return '';
     try {
       const d = new Date(dateStr);
-      return d.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' });
+      return d.toLocaleDateString(language === 'en' ? 'en-US' : 'vi-VN', {
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+      });
     } catch {
       return '';
     }
@@ -118,13 +124,13 @@ export default function Testimonials() {
       <div className="w-full mx-auto px-4 sm:px-8 lg:px-12 xl:px-16">
         <div className="text-center mb-10">
           <p className="text-xs font-black uppercase tracking-[4px] text-blue-600 mb-2">
-            Đánh Giá Trải Nghiệm Khách Hàng
+            {translate('home.reviews.eyebrow')}
           </p>
           <h2 className="text-2xl sm:text-3xl md:text-4xl font-black text-slate-900 uppercase tracking-tight">
-            Khách Hàng Nói Gì Về KADY SPORT
+            {translate('home.reviews.title')}
           </h2>
           <p className="text-xs sm:text-sm text-slate-500 font-medium mt-1">
-            Tổng hợp các đánh giá thực tế từ khách hàng đã mua và trải nghiệm sản phẩm
+            {translate('home.reviews.subtitle')}
           </p>
         </div>
 
@@ -152,7 +158,7 @@ export default function Testimonials() {
                 <Stars count={t.rating} />
                 <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-600 mt-2 bg-emerald-50 px-2 py-0.5 rounded-full">
                   <CheckCircle2 size={12} />
-                  Đã mua hàng
+                  {translate('home.reviews.verified_buyer')}
                 </span>
               </div>
 
@@ -164,7 +170,9 @@ export default function Testimonials() {
                 <div className="flex flex-wrap items-end justify-between gap-3 pt-3 border-t border-slate-100">
                   <div>
                     <p className="font-black text-slate-900 text-sm sm:text-base">{t.user_name}</p>
-                    <p className="text-xs text-slate-400 font-medium">Khách hàng xác thực KADY</p>
+                    <p className="text-xs text-slate-400 font-medium">
+                      {translate('home.reviews.verified_customer')}
+                    </p>
                   </div>
 
                   <div className="text-right">

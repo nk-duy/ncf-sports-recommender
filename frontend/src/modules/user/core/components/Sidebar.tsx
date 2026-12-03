@@ -49,64 +49,65 @@ export default function AccountSidebar() {
 
   return (
     <div className="bg-white rounded-xl shadow-xs border border-gray-100 flex flex-col overflow-hidden">
-      {/* Profile Section - Compact on mobile, Full on desktop */}
-      <div className="p-3 sm:p-4 md:p-6 border-b border-gray-100">
+      {/* Profile Section - Gọn gàng để toàn bộ menu hiển thị trọn trên 1 màn hình laptop */}
+      <div className="p-3 sm:p-4 border-b border-gray-100">
         <div className="flex flex-row md:flex-col items-center md:text-center gap-3 md:gap-0">
-          <div className="w-12 h-12 sm:w-14 sm:h-14 md:w-24 md:h-24 rounded-full bg-blue-50 flex items-center justify-center border-2 md:border-[3px] border-white shadow-xs md:shadow-md relative shrink-0 md:mb-4">
-            <span className="text-lg sm:text-xl md:text-3xl font-bold text-blue-600">
+          <div className="w-12 h-12 md:w-14 md:h-14 rounded-full bg-blue-100 border border-blue-200 flex items-center justify-center shadow-2xs relative shrink-0 md:mb-2.5">
+            <span className="text-base md:text-lg font-bold text-blue-700 tracking-tight">
               {initials}
             </span>
-            <div className="absolute bottom-0 right-0 w-3 h-3 md:w-5 md:h-5 bg-green-500 border-2 border-white rounded-full"></div>
+            <div className="absolute bottom-0 right-0 w-3 h-3 md:w-3.5 md:h-3.5 bg-green-500 border-2 border-white rounded-full"></div>
           </div>
 
           <div className="min-w-0 flex-1 md:w-full">
             <div className="flex items-center gap-2 md:justify-center">
-              <h2 className="text-sm sm:text-base md:text-xl font-bold text-gray-900 truncate">
+              <h2 className="text-sm sm:text-base font-bold text-gray-900 truncate">
                 {displayName}
               </h2>
-              <span className="md:hidden inline-flex items-center text-[10px] font-semibold bg-amber-50 text-amber-800 px-2 py-0.5 rounded-full border border-amber-200 shrink-0">
+              <span className="md:hidden inline-flex items-center text-[10px] font-semibold bg-amber-50 text-amber-800 px-2 py-0.5 rounded-full border border-amber-200 shrink-0 whitespace-nowrap">
                 {user?.tier || "Đồng"}
               </span>
             </div>
-            <p className="text-xs md:text-sm text-gray-500 truncate md:mb-3">
+            <p className="text-xs text-gray-500 truncate md:mb-2">
               {displayEmail}
             </p>
 
-            {/* Desktop tier badge */}
-            <div className="hidden md:flex bg-amber-50 text-amber-800 px-4 py-1.5 rounded-full items-center text-sm font-medium border border-amber-200 w-full justify-center">
-              <Star size={16} className="fill-amber-500 text-amber-500 mr-2" />
-              Hạng thành viên: <span className="font-bold ml-1">{user?.tier || "Đồng"}</span>
+            {/* Desktop tier badge - gọn trên 1 dòng duy nhất */}
+            <div className="hidden md:inline-flex items-center justify-center gap-1.5 bg-amber-50 text-amber-800 px-3 py-1 rounded-full text-xs font-semibold border border-amber-200 whitespace-nowrap max-w-full">
+              <Star size={13} className="fill-amber-500 text-amber-500 shrink-0" />
+              <span className="truncate">Hạng {user?.tier || "Đồng"}</span>
             </div>
           </div>
 
           {/* Mobile quick logout */}
           <button
+            type="button"
             onClick={handleLogout}
             title="Đăng xuất"
-            className="md:hidden p-2 text-red-500 hover:bg-red-50 rounded-lg shrink-0 transition-colors"
+            className="md:hidden p-2 text-red-500 hover:bg-red-50 rounded-lg shrink-0 transition-colors cursor-pointer"
           >
             <LogOut size={18} />
           </button>
         </div>
 
-        {/* Extra profile details - only on desktop */}
-        <div className="hidden md:block w-full mt-6 space-y-2 text-sm">
-          <div className="flex justify-between items-center text-gray-600">
-            <span>SĐT:</span>
-            <span className="font-medium text-gray-900">{user?.phone || "Chưa cập nhật"}</span>
+        {/* Extra profile details - compact on desktop */}
+        <div className="hidden md:block w-full mt-3 pt-2.5 border-t border-gray-100 space-y-1.5 text-xs">
+          <div className="flex justify-between items-center text-gray-600 gap-2">
+            <span className="shrink-0">SĐT:</span>
+            <span className="font-medium text-gray-900 truncate">{user?.phone || "Chưa cập nhật"}</span>
           </div>
-          <div className="flex justify-between items-center text-gray-600">
-            <span>Môn yêu thích:</span>
-            <span className="font-medium text-gray-900 truncate max-w-[140px]" title={favoriteSport}>
+          <div className="flex justify-between items-center text-gray-600 gap-2">
+            <span className="shrink-0">Môn yêu thích:</span>
+            <span className="font-medium text-gray-900 truncate max-w-[145px]" title={favoriteSport}>
               {favoriteSport}
             </span>
           </div>
         </div>
       </div>
 
-      {/* Navigation Menu - Horizontal scrollable tabs on mobile, Vertical list on desktop */}
-      <div className="py-2 md:py-4">
-        <nav className="flex flex-row md:flex-col overflow-x-auto md:overflow-x-visible gap-2 md:gap-0 md:space-y-1 px-3 pb-1 md:pb-0 no-scrollbar">
+      {/* Navigation Menu - Horizontal scrollable tabs on mobile, Vertical compact list on desktop */}
+      <div className="py-2">
+        <nav className="flex flex-row md:flex-col overflow-x-auto md:overflow-x-visible gap-1.5 md:gap-0.5 px-2.5 pb-1 md:pb-0 no-scrollbar">
           {menuItems.map((item) => {
             const isActive = pathname === item.href;
             const Icon = item.icon;
@@ -115,18 +116,18 @@ export default function AccountSidebar() {
               <Link
                 key={item.href}
                 href={item.href}
-                className={`flex items-center shrink-0 whitespace-nowrap px-3.5 md:px-4 py-2 md:py-3 rounded-lg text-xs md:text-sm transition-colors ${
+                className={`flex items-center shrink-0 whitespace-nowrap px-3 py-2 md:py-2.5 rounded-lg text-xs md:text-[13px] transition-colors ${
                   isActive 
                     ? "bg-blue-600 md:bg-blue-50 text-white md:text-blue-700 font-semibold shadow-xs md:shadow-none" 
-                    : "text-gray-700 hover:bg-gray-50 hover:text-gray-900 bg-gray-50 md:bg-transparent"
+                    : "text-gray-700 hover:bg-gray-50 hover:text-gray-900 bg-gray-50 md:bg-transparent font-medium"
                 }`}
               >
-                <div className="flex items-center">
-                  <Icon size={16} className={`mr-2 md:mr-3 md:w-5 md:h-5 shrink-0 ${isActive ? "text-white md:text-blue-600" : "text-gray-500"}`} />
+                <div className="flex items-center min-w-0">
+                  <Icon size={16} className={`mr-2 md:mr-2.5 shrink-0 ${isActive ? "text-white md:text-blue-600" : "text-gray-500"}`} />
                   <span className="shrink-0">{item.label}</span>
                 </div>
                 {item.badge && (
-                  <span className={`text-[10px] md:text-xs font-bold px-1.5 md:px-2 py-0.2 md:py-0.5 rounded-full ml-1.5 md:ml-auto ${
+                  <span className={`text-[10px] md:text-[11px] font-bold px-1.5 py-0.5 rounded-full ml-1.5 md:ml-auto leading-none ${
                     isActive
                       ? "bg-white text-blue-700 md:bg-blue-100 md:text-blue-700"
                       : item.badgeColor === "red" 
@@ -145,27 +146,28 @@ export default function AccountSidebar() {
       </div>
 
       {/* Logout - Desktop */}
-      <div className="hidden md:block p-4 border-t border-gray-100">
-        <button 
+      <div className="hidden md:block px-2.5 py-2 border-t border-gray-100">
+        <button
+          type="button"
           onClick={handleLogout}
-          className="w-full flex items-center px-4 py-3 text-red-600 hover:bg-red-50 rounded-lg transition-colors font-medium"
+          className="w-full flex items-center px-3 py-2 text-red-600 hover:bg-red-50 rounded-lg transition-colors text-[13px] font-semibold cursor-pointer"
           suppressHydrationWarning={true}
         >
-          <LogOut size={20} className="mr-3" />
+          <LogOut size={16} className="mr-2.5 shrink-0" />
           Đăng xuất
         </button>
       </div>
 
-      {/* Support Box - Desktop */}
-      <div className="hidden md:block mx-4 mb-4 mt-2 bg-blue-50 rounded-xl p-4 border border-blue-100">
-        <div className="flex items-center mb-2">
-          <div className="bg-blue-100 p-1.5 rounded-full mr-2 text-blue-600">
-            <Phone size={16} />
+      {/* Support Box - Desktop (gọn nhẹ) */}
+      <div className="hidden md:block mx-2.5 mb-2.5 mt-1 bg-blue-50/80 rounded-lg p-3 border border-blue-100">
+        <div className="flex items-center mb-1">
+          <div className="bg-blue-100 p-1 rounded-full mr-2 text-blue-600 shrink-0">
+            <Phone size={13} />
           </div>
-          <span className="font-semibold text-blue-900 text-sm">Hỗ trợ khách hàng 24/7</span>
+          <span className="font-semibold text-blue-900 text-xs">Hỗ trợ khách hàng 24/7</span>
         </div>
-        <p className="text-xs text-blue-800 leading-relaxed">
-          Cần hỗ trợ đổi trả hoặc bảo hành đơn hàng thể thao? Gọi ngay hotline <span className="font-bold">1900 6868</span>.
+        <p className="text-[11px] text-blue-800 leading-snug">
+          Hỗ trợ đổi trả &amp; bảo hành: hotline <span className="font-bold">1900 6868</span>.
         </p>
       </div>
     </div>

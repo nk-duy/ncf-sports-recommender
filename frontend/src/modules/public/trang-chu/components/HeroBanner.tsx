@@ -6,8 +6,28 @@ import { ArrowRight, ChevronLeft, ChevronRight, Flame, Ticket, Zap } from "lucid
 import { DEFAULT_SLIDES, QUICK_ACTIONS } from "../constants/heroBannerData";
 import { HOME_FALLBACK_SPORT_IMG, type BannerItem } from "../types";
 import { resolveApiBaseUrl } from "@/shared/lib/apiUrl";
+import { useLanguage } from "@/shared/context/LanguageContext";
+
+const SLIDE_I18N_MAP: Record<string, { titleKey: string; subtitleKey: string; badgeKey: string }> = {
+  "slide-1": {
+    titleKey: "home.hero.slide1.title",
+    subtitleKey: "home.hero.slide1.subtitle",
+    badgeKey: "home.hero.slide1.badge",
+  },
+  "slide-2": {
+    titleKey: "home.hero.slide2.title",
+    subtitleKey: "home.hero.slide2.subtitle",
+    badgeKey: "home.hero.slide2.badge",
+  },
+  "slide-3": {
+    titleKey: "home.hero.slide3.title",
+    subtitleKey: "home.hero.slide3.subtitle",
+    badgeKey: "home.hero.slide3.badge",
+  },
+};
 
 export default function HeroBanner() {
+  const { language, t } = useLanguage();
   const [banners, setBanners] = useState<BannerItem[]>(DEFAULT_SLIDES);
   const [currentIndex, setCurrentIndex] = useState(0);
 
@@ -18,8 +38,8 @@ export default function HeroBanner() {
         if (Array.isArray(data) && data.length > 0) {
           const enriched: BannerItem[] = (data as BannerItem[]).map((b) => ({
             ...b,
-            badge: b.title?.includes("SALE") ? "⚡ SIÊU SALE BÙNG NỔ" : "⚡ BỘ SƯU TẬP MỚI 2026",
-            subtitle: b.subtitle || "Trang thiết bị và thời trang thể thao cao cấp",
+            badge: b.title?.includes("SALE") ? "__SALE__" : "__NEW__",
+            subtitle: b.subtitle || "",
             link: b.link && b.link !== "#" ? b.link : "/san-pham",
           }));
           setBanners(enriched);
@@ -45,6 +65,42 @@ export default function HeroBanner() {
   };
 
   const currentBanner = banners[currentIndex] || banners[0];
+  const slideKeys = SLIDE_I18N_MAP[currentBanner._id];
+
+  const resolveBannerTitle = () => {
+    if (slideKeys) return t(slideKeys.titleKey, currentBanner.title);
+    if (language === "en") {
+      const raw = (currentBanner.title || "").trim();
+      const lower = raw.toLowerCase();
+      if (lower.includes("pickleball")) return t("home.hero.slide2.title");
+      if (lower.includes("chạy bộ") || lower.includes("running")) return t("home.hero.slide3.title");
+      if (lower.includes("sale") || lower.includes("giảm")) return t("home.hero.slide1.title");
+    }
+    return currentBanner.title;
+  };
+
+  const resolveBannerBadge = () => {
+    if (slideKeys) return t(slideKeys.badgeKey, currentBanner.badge || "");
+    if (currentBanner.badge === "__SALE__") return t("home.hero.badge_sale");
+    if (currentBanner.badge === "__NEW__") return t("home.hero.badge_new");
+    return currentBanner.badge || t("home.hero.badge_new");
+  };
+
+  const resolveBannerSubtitle = () => {
+    if (slideKeys) return t(slideKeys.subtitleKey, currentBanner.subtitle || "");
+    if (language === "en") {
+      const raw = (currentBanner.title || "").toLowerCase();
+      if (raw.includes("pickleball")) return t("home.hero.slide2.subtitle");
+      if (raw.includes("chạy bộ") || raw.includes("running")) return t("home.hero.slide3.subtitle");
+      if (raw.includes("sale") || raw.includes("giảm")) return t("home.hero.slide1.subtitle");
+      return t("home.hero.default_subtitle");
+    }
+    return currentBanner.subtitle || t("home.hero.default_subtitle");
+  };
+
+  const bannerTitle = resolveBannerTitle();
+  const bannerBadge = resolveBannerBadge();
+  const bannerSubtitle = resolveBannerSubtitle();
 
   return (
     <section className="relative w-full bg-slate-900 pb-0 md:pb-6">
@@ -74,16 +130,15 @@ export default function HeroBanner() {
             <div className="max-w-2xl text-white space-y-4 pointer-events-auto">
               <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-red-600/90 backdrop-blur-md text-white text-xs font-black uppercase tracking-wider shadow-lg">
                 <Zap className="w-3.5 h-3.5 fill-white" />
-                {currentBanner.badge || "⚡ BỘ SƯU TẬP MỚI 2026"}
+                {bannerBadge}
               </div>
 
               <h1 className="text-2xl sm:text-3xl lg:text-4xl font-black uppercase tracking-tight leading-tight drop-shadow-md text-balance">
-                {currentBanner.title}
+                {bannerTitle}
               </h1>
 
               <p className="text-xs sm:text-base text-slate-200 line-clamp-2 max-w-xl font-medium drop-shadow text-pretty leading-relaxed">
-                {currentBanner.subtitle ||
-                  "Khám phá ngay hàng trăm sản phẩm thể thao chất lượng cao với ưu đãi tốt nhất."}
+                {bannerSubtitle}
               </p>
 
               <div className="pt-2 flex flex-wrap items-center gap-2.5">
@@ -92,7 +147,7 @@ export default function HeroBanner() {
                   className="h-10 px-5 inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-red-600 to-amber-500 hover:from-red-500 hover:to-amber-400 text-white font-black text-xs sm:text-sm uppercase tracking-wider shadow-lg shadow-red-600/30 transform hover:-translate-y-0.5 transition-colors cursor-pointer"
                 >
                   <Flame className="w-4 h-4 fill-white" />
-                  Khám Phá Ngay
+                  {t("home.hero.cta_explore")}
                   <ArrowRight className="w-4 h-4 ml-0.5" />
                 </Link>
 
@@ -101,7 +156,7 @@ export default function HeroBanner() {
                   className="h-10 px-4 inline-flex items-center gap-2 rounded-xl bg-white/20 hover:bg-white/30 text-white border border-white/30 backdrop-blur-md font-bold text-xs sm:text-sm uppercase tracking-wider transition-colors cursor-pointer"
                 >
                   <Ticket className="w-4 h-4 text-amber-300" />
-                  Săn Voucher 500K
+                  {t("home.hero.cta_voucher")}
                 </Link>
               </div>
             </div>
@@ -162,16 +217,16 @@ export default function HeroBanner() {
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5">
                     <span className="font-black text-slate-900 text-xs sm:text-sm tracking-tight truncate group-hover:text-red-600 transition-colors">
-                      {action.title}
+                      {t(`home.quick.${action.id}.title`, action.title)}
                     </span>
                     {action.badge && (
-                      <span className="px-1.5 py-0.2 rounded text-[9px] font-black uppercase bg-red-600 text-white">
+                      <span className="px-1.5 py-0.5 rounded text-[9px] font-black uppercase bg-red-600 text-white">
                         {action.badge}
                       </span>
                     )}
                   </div>
                   <p className="text-[11px] text-slate-500 font-medium truncate mt-0.5">
-                    {action.sub}
+                    {t(`home.quick.${action.id}.sub`, action.sub)}
                   </p>
                 </div>
               </Link>

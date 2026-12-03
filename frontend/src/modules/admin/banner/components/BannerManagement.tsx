@@ -44,7 +44,10 @@ export default function BannerManagement() {
   }, [API_URL]);
 
   useEffect(() => {
-    fetchBanners();
+    const timer = setTimeout(() => {
+      void fetchBanners();
+    }, 0);
+    return () => clearTimeout(timer);
   }, [fetchBanners]);
 
   const handleCreate = async (e: React.FormEvent) => {

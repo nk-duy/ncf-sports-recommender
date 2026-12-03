@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowRight, Compass } from "lucide-react";
 import { notifications } from "@mantine/notifications";
 import { useWishlistStore } from "@/shared/store/wishlistStore";
+import { useLanguage } from "@/shared/context/LanguageContext";
 import QuickAddToCartModal, { QuickAddProduct } from "@/shared/components/QuickAddToCartModal";
 import { resolveApiBaseUrl } from "@/shared/lib/apiUrl";
 import { SPORTS_CONFIG } from "../constants/sportsCategoryConfig";
@@ -23,6 +24,7 @@ export default function ShopByCategory() {
   const [isModalOpen, setIsModalOpen] = useState<boolean>(false);
 
   const { toggleItem, isWishlisted } = useWishlistStore();
+  const { t, translateSport } = useLanguage();
   const mounted = useSyncExternalStore(
     emptySubscribe,
     () => true,
@@ -103,11 +105,14 @@ export default function ShopByCategory() {
     });
 
     notifications.show({
-      message: added ? "Đã lưu vào danh sách yêu thích" : "Đã xóa khỏi yêu thích",
+      message: added ? t("catalog.wishlist_added") : t("catalog.wishlist_removed"),
       color: added ? "red" : "gray",
       autoClose: 2000,
     });
   };
+
+  const currentSportDisplay = translateSport(currentSport.dbSportType);
+  const viewAllSuffix = t("home.cat.view_all_suffix");
 
   return (
     <section className="w-full mx-auto px-4 sm:px-8 lg:px-12 xl:px-16 pt-8 pb-14 bg-white">
@@ -115,10 +120,10 @@ export default function ShopByCategory() {
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
         <div>
           <h2 className="text-xl sm:text-2xl font-bold text-slate-900">
-            Sản phẩm theo môn thể thao
+            {t("home.cat.title")}
           </h2>
           <p className="text-xs sm:text-sm text-slate-500 mt-1">
-            Chọn môn thể thao bạn quan tâm để xem các trang thiết bị và dụng cụ phù hợp.
+            {t("home.cat.subtitle")}
           </p>
         </div>
 
@@ -126,7 +131,10 @@ export default function ShopByCategory() {
           href={`/san-pham?sport_type=${encodeURIComponent(currentSport.dbSportType)}`}
           className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-blue-600 hover:text-blue-700 transition-colors group shrink-0"
         >
-          <span>Xem tất cả đồ {currentSport.name}</span>
+          <span>
+            {t("home.cat.view_all_prefix")} {currentSportDisplay}
+            {viewAllSuffix ? ` ${viewAllSuffix}` : ""}
+          </span>
           <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
         </Link>
       </div>
@@ -147,7 +155,7 @@ export default function ShopByCategory() {
               }`}
             >
               <SportIcon className={`w-4 h-4 ${isSelected ? "text-white" : "text-slate-500"}`} />
-              <span>{sport.name}</span>
+              <span>{translateSport(sport.dbSportType)}</span>
             </button>
           );
         })}
@@ -173,7 +181,9 @@ export default function ShopByCategory() {
             ) : displayedProducts.length === 0 ? (
               <div className="col-span-2 flex flex-col items-center justify-center p-12 bg-slate-50 rounded-2xl text-slate-400">
                 <Compass className="w-10 h-10 mb-2 opacity-40" />
-                <p className="text-sm">Đang cập nhật thêm sản phẩm môn {currentSport.name}</p>
+                <p className="text-sm">
+                  {t("home.cat.updating")} {currentSportDisplay}
+                </p>
               </div>
             ) : (
               displayedProducts.map((p) => (

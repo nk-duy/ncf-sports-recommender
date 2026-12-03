@@ -5,6 +5,7 @@ import { notifications } from "@mantine/notifications";
 import { useWishlistStore } from "@/shared/store/wishlistStore";
 import { useAuthStore } from "@/shared/store/authStore";
 import { useAiXRayStore } from "@/shared/store/aiXRayStore";
+import { useLanguage } from "@/shared/context/LanguageContext";
 import type { QuickAddProduct } from "@/shared/components/QuickAddToCartModal";
 import type { HomeRecProduct } from "../types";
 
@@ -62,6 +63,7 @@ export function useHomeRecommendations() {
   const { user, token, isAuthenticated } = useAuthStore();
   const { toggleItem, isWishlisted } = useWishlistStore();
   const { isXRayActive } = useAiXRayStore();
+  const { t } = useLanguage();
   const mounted = useSyncExternalStore(
     emptySubscribe,
     () => true,
@@ -209,7 +211,7 @@ export function useHomeRecommendations() {
     });
 
     notifications.show({
-      message: added ? "Đã lưu vào danh sách yêu thích" : "Đã xóa khỏi yêu thích",
+      message: added ? t("catalog.wishlist_added") : t("catalog.wishlist_removed"),
       color: added ? "red" : "gray",
       autoClose: 2000,
     });

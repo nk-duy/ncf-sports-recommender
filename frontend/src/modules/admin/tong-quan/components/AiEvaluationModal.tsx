@@ -18,7 +18,7 @@ interface AiEvaluationModalProps {
   isOpen: boolean;
   onClose: () => void;
   metricsData: EvaluationMetricsData | null;
-  onExportReport?: () => void;
+  onExportReport?: () => void | Promise<void>;
 }
 
 const DEFAULT_DATASET: DatasetSummary = {
@@ -62,8 +62,19 @@ export default function AiEvaluationModal({
   const [activeTab, setActiveTab] = useState<'all' | 'hyperparams' | 'charts' | 'benchmark'>(
     'all'
   );
+  const [isExporting, setIsExporting] = useState(false);
 
   if (!isOpen) return null;
+
+  const handleExportClick = async () => {
+    if (!onExportReport || isExporting) return;
+    setIsExporting(true);
+    try {
+      await onExportReport();
+    } finally {
+      setIsExporting(false);
+    }
+  };
 
   const dataset: DatasetSummary = metricsData?.dataset_summary ?? DEFAULT_DATASET;
   const hyperparams: ModelHyperparameters = metricsData?.hyperparameters ?? DEFAULT_HYPERPARAMS;
@@ -218,11 +229,14 @@ export default function AiEvaluationModal({
             {onExportReport && (
               <button
                 type="button"
-                onClick={onExportReport}
-                className="flex items-center gap-2 h-9 px-4 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white transition-all shadow-xs cursor-pointer"
+                onClick={handleExportClick}
+                disabled={isExporting}
+                className="flex items-center gap-2 h-9 px-4 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 disabled:opacity-60 disabled:cursor-not-allowed text-white transition-all shadow-xs cursor-pointer"
               >
                 <FileSpreadsheet size={15} />
-                <span>Xuất Báo Cáo Thực Nghiệm (Excel)</span>
+                <span>
+                  {isExporting ? 'Đang xuất báo cáo...' : 'Xuất Báo Cáo Thực Nghiệm (Excel)'}
+                </span>
               </button>
             )}
             <button

@@ -1,8 +1,10 @@
 'use client';
 import React, { useState, useEffect } from 'react';
 import { X, Gift, Mail, ChevronRight, Check } from 'lucide-react';
+import { useLanguage } from '@/shared/context/LanguageContext';
 
 export default function EmailPopup() {
+  const { t } = useLanguage();
   const [visible, setVisible] = useState(false);
   const [email, setEmail] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -64,9 +66,11 @@ export default function EmailPopup() {
           <div className="w-12 h-12 bg-white/20 rounded-full flex items-center justify-center mx-auto mb-2.5">
             <Gift size={24} className="text-white" />
           </div>
-          <p className="text-white/80 text-[11px] font-bold uppercase tracking-widest mb-0.5">Ưu đãi đặc biệt</p>
-          <h2 className="text-2xl font-black">Giảm Ngay 10%</h2>
-          <p className="text-white/80 text-xs mt-0.5">Cho đơn hàng đầu tiên của bạn</p>
+          <p className="text-white/80 text-[11px] font-bold uppercase tracking-widest mb-0.5">
+            {t('home.popup.badge')}
+          </p>
+          <h2 className="text-2xl font-black">{t('home.popup.title')}</h2>
+          <p className="text-white/80 text-xs mt-0.5">{t('home.popup.subtitle')}</p>
         </div>
 
         {/* Content */}
@@ -74,8 +78,7 @@ export default function EmailPopup() {
           {!submitted ? (
             <>
               <p className="text-gray-600 text-xs sm:text-sm text-center mb-5 leading-relaxed">
-                Đăng ký nhận bản tin để không bỏ lỡ các chương trình khuyến mãi, 
-                sản phẩm mới và deal flash sale độc quyền từ KADY.
+                {t('home.popup.desc')}
               </p>
               <form onSubmit={handleSubmit} className="flex flex-col gap-2.5">
                 <div className="relative">
@@ -84,7 +87,7 @@ export default function EmailPopup() {
                     type="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder="Nhập email của bạn..."
+                    placeholder={t('home.popup.placeholder')}
                     className="w-full h-10 pl-9 pr-4 border border-gray-200 rounded-xl text-sm focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition"
                     required
                   />
@@ -97,7 +100,7 @@ export default function EmailPopup() {
                   disabled={submitting}
                   className="w-full h-10 bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white font-bold rounded-xl text-sm transition flex items-center justify-center gap-2 shadow-sm cursor-pointer"
                 >
-                  {submitting ? 'Đang kích hoạt ưu đãi...' : 'Nhận Mã Giảm Giá'}
+                  {submitting ? t('home.popup.submitting') : t('home.popup.cta')}
                   <ChevronRight size={16} />
                 </button>
               </form>
@@ -105,7 +108,7 @@ export default function EmailPopup() {
                 onClick={handleDismiss}
                 className="w-full text-center text-xs text-gray-400 hover:text-gray-600 mt-4 transition cursor-pointer"
               >
-                Không, cảm ơn. Tôi muốn trả giá đầy đủ.
+                {t('home.popup.dismiss')}
               </button>
             </>
           ) : (
@@ -113,12 +116,12 @@ export default function EmailPopup() {
               <div className="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-4">
                 <Check className="w-8 h-8 text-green-600" />
               </div>
-              <h3 className="text-xl font-black text-gray-900 mb-2">Tuyệt vời!</h3>
+              <h3 className="text-xl font-black text-gray-900 mb-2">{t('home.popup.success_title')}</h3>
               <p className="text-gray-500 text-sm mb-3">
-                Mã giảm giá đã được kích hoạt thành công cho tài khoản của bạn.
+                {t('home.popup.success_desc')}
               </p>
               <div className="bg-blue-50 border border-blue-200 rounded-xl p-3">
-                <p className="text-xs text-blue-600 font-semibold mb-1">Mã của bạn:</p>
+                <p className="text-xs text-blue-600 font-semibold mb-1">{t('home.popup.code_label')}</p>
                 <p className="text-2xl font-black text-blue-700 tracking-widest">{voucherCode}</p>
               </div>
             </div>

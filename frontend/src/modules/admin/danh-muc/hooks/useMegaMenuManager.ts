@@ -100,8 +100,11 @@ export function useMegaMenuManager() {
   }, [API_URL]);
 
   useEffect(() => {
-    fetchMenu();
-    fetchProductCounts();
+    const timer = setTimeout(() => {
+      void fetchMenu();
+      void fetchProductCounts();
+    }, 0);
+    return () => clearTimeout(timer);
   }, [fetchMenu, fetchProductCounts]);
 
   const saveMenu = async () => {

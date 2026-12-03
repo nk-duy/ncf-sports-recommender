@@ -1,6 +1,18 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field, field_serializer
 from typing import Optional, List, Dict, Any
-from datetime import datetime
+from datetime import datetime, timezone, timedelta
+
+VN_TZ = timezone(timedelta(hours=7))
+
+
+def _serialize_vn_datetime(dt: Optional[datetime]) -> Optional[str]:
+    """Chuẩn hóa datetime từ MongoDB (naive UTC hoặc aware) về chuỗi ISO 8601 múi giờ Việt Nam (UTC+7)."""
+    if dt is None:
+        return None
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(VN_TZ).isoformat()
+
 
 class ProductVariant(BaseModel):
     color: Optional[str] = ""
@@ -8,6 +20,22 @@ class ProductVariant(BaseModel):
     stock: int = 0
     sku: Optional[str] = ""
     price: Optional[float] = None
+
+
+class ProductEditLogSchema(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    edited_by: str
+    edited_by_id: Optional[str] = None
+    edited_by_email: Optional[str] = None
+    edited_at: datetime
+    action: str = "update"
+    changes: Dict[str, Dict[str, Any]] = Field(default_factory=dict)
+
+    @field_serializer("edited_at")
+    def serialize_edited_at(self, value: datetime) -> Optional[str]:
+        return _serialize_vn_datetime(value)
+
 
 class AIExplanation(BaseModel):
     strategy: str = "hybrid_ncf"  # "hybrid_ncf" | "cold_start" | "cosine_cross_sell" | "visual_ncf_fusion"
@@ -21,10 +49,12 @@ class AIExplanation(BaseModel):
     is_cross_sport_discovery: Optional[bool] = False
     reason: str = ""
 
+
 class ProductBase(BaseModel):
     product_id: Optional[str] = None
     name: str
     price: float
+    import_price: Optional[float] = Field(default=0.0, ge=0)
     image_url: str
     images: Optional[List[str]] = []
     product_type: Optional[str] = None
@@ -43,18 +73,24 @@ class ProductBase(BaseModel):
     discount_percent: Optional[int] = 0
     discount_start_date: Optional[datetime] = None
     discount_end_date: Optional[datetime] = None
+    is_active: Optional[bool] = True
     is_hidden: Optional[bool] = False
     is_deleted: Optional[bool] = False
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
+    updated_by: Optional[str] = None
+    edit_history: Optional[List[ProductEditLogSchema]] = []
     ai_explanation: Optional[AIExplanation] = None
+
 
 class ProductCreate(ProductBase):
     pass
 
+
 class ProductUpdate(BaseModel):
     name: Optional[str] = None
     price: Optional[float] = None
+    import_price: Optional[float] = Field(default=None, ge=0)
     image_url: Optional[str] = None
     images: Optional[List[str]] = None
     product_type: Optional[str] = None
@@ -73,12 +109,39 @@ class ProductUpdate(BaseModel):
     discount_percent: Optional[int] = None
     discount_start_date: Optional[datetime] = None
     discount_end_date: Optional[datetime] = None
+    is_active: Optional[bool] = None
     is_hidden: Optional[bool] = None
     is_deleted: Optional[bool] = None
-    updated_at: Optional[datetime] = None
+
+
+class ProductStatusUpdate(BaseModel):
+    is_active: bool
+
 
 class ProductResponse(ProductBase):
-    pass
+    model_config = ConfigDict(from_attributes=True)
+
+    has_orders: Optional[bool] = None
+    order_count: Optional[int] = None
+
+    @field_serializer("created_at", "updated_at")
+    def serialize_timestamps(self, value: Optional[datetime]) -> Optional[str]:
+        return _serialize_vn_datetime(value)
+
+
+class ProductHistoryResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    product_id: str
+    name: str
+    updated_by: Optional[str] = None
+    updated_at: Optional[datetime] = None
+    edit_history: List[ProductEditLogSchema] = []
+
+    @field_serializer("updated_at")
+    def serialize_updated_at(self, value: Optional[datetime]) -> Optional[str]:
+        return _serialize_vn_datetime(value)
+
 
 class VisualSearchRequest(BaseModel):
     image_base64: Optional[str] = None
@@ -86,6 +149,7 @@ class VisualSearchRequest(BaseModel):
     sport_type: Optional[str] = None
     filename: Optional[str] = None
     top_k: int = 8
+
 
 class VisualSearchResponse(BaseModel):
     products: List[ProductResponse]

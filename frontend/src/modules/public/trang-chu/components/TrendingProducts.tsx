@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowRight, Flame, Package, Star } from "lucide-react";
 import ProductCard from "@/modules/public/san-pham/components/ProductCard";
 import { resolveApiBaseUrl } from "@/shared/lib/apiUrl";
+import { useLanguage } from "@/shared/context/LanguageContext";
 
 interface ProductAPI {
   product_id: string;
@@ -24,8 +25,7 @@ type TabType = "bestseller" | "newest" | "toprated";
 
 interface TabConfig {
   id: TabType;
-  label: string;
-  tag: string;
+  labelKey: string;
   icon: React.ComponentType<{ className?: string; size?: number }>;
   colorClass: string;
   badgeBg: string;
@@ -34,24 +34,21 @@ interface TabConfig {
 const TABS: TabConfig[] = [
   {
     id: "bestseller",
-    label: "Bán Chạy Nhất",
-    tag: "TOP SẢN PHẨM BÁN CHẠY",
+    labelKey: "home.trending.tab_bestseller",
     icon: Flame,
     colorClass: "text-red-500",
     badgeBg: "bg-red-50 text-red-600 border-red-200",
   },
   {
     id: "newest",
-    label: "Hàng Mới Về",
-    tag: "BỘ SƯU TẬP MỚI 2026",
+    labelKey: "home.trending.tab_newest",
     icon: Package,
     colorClass: "text-blue-600",
     badgeBg: "bg-blue-50 text-blue-600 border-blue-200",
   },
   {
     id: "toprated",
-    label: "Đánh Giá Cao",
-    tag: "KHÁCH HÀNG KHUYÊN DÙNG",
+    labelKey: "home.trending.tab_toprated",
     icon: Star,
     colorClass: "text-slate-700",
     badgeBg: "bg-slate-100 text-slate-800 border-slate-200",
@@ -59,6 +56,7 @@ const TABS: TabConfig[] = [
 ];
 
 export default function TrendingProducts() {
+  const { t } = useLanguage();
   const [activeTab, setActiveTab] = useState<TabType>("bestseller");
   const [productsCache, setProductsCache] = useState<Record<TabType, ProductAPI[]>>({
     bestseller: [],
@@ -121,10 +119,10 @@ export default function TrendingProducts() {
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
         <div>
           <h2 className="text-xl sm:text-2xl font-bold text-slate-900">
-            Sản phẩm bán chạy & Xu hướng
+            {t("home.trending.title")}
           </h2>
           <p className="text-xs sm:text-sm text-slate-500 mt-1">
-            Những sản phẩm thể thao được mua nhiều nhất tại cửa hàng.
+            {t("home.trending.subtitle")}
           </p>
         </div>
 
@@ -143,7 +141,7 @@ export default function TrendingProducts() {
                 }`}
               >
                 <TabIcon className={`w-3.5 h-3.5 ${isSelected ? "text-amber-400" : "text-slate-400"}`} />
-                <span>{tab.label}</span>
+                <span>{t(tab.labelKey)}</span>
               </button>
             );
           })}
@@ -163,7 +161,7 @@ export default function TrendingProducts() {
         </div>
       ) : displayedProducts.length === 0 ? (
         <div className="py-16 text-center text-slate-400">
-          Đang cập nhật danh mục sản phẩm...
+          {t("home.trending.updating")}
         </div>
       ) : (
         <div className="grid grid-cols-2 gap-2.5 sm:gap-4 md:grid-cols-3 lg:grid-cols-4 sm:gap-6">
@@ -175,11 +173,14 @@ export default function TrendingProducts() {
 
             let secondaryBadge: string | undefined;
             if (activeTab === "bestseller") {
-              secondaryBadge = `#${index + 1} BÁN CHẠY`;
+              secondaryBadge = `#${index + 1} ${t("home.trending.badge_bestseller")}`;
             } else if (activeTab === "newest") {
-              secondaryBadge = "MỚI 2026";
+              secondaryBadge = t("home.trending.badge_new");
             } else if (activeTab === "toprated") {
-              secondaryBadge = p.rating ? `⭐ ${p.rating.toFixed(1)} SAO` : "YÊU THÍCH";
+              secondaryBadge =
+                (p.reviews_count ?? 0) > 0 && p.rating
+                  ? `⭐ ${p.rating.toFixed(1)} ${t("home.trending.badge_stars")}`
+                  : t("home.trending.badge_favorite");
             }
 
             return (
@@ -195,6 +196,8 @@ export default function TrendingProducts() {
                     secondaryLabel: secondaryBadge,
                     category: displayCategory,
                     discountPercent: discountPct > 0 ? discountPct : undefined,
+                    rating: p.rating ?? 0,
+                    reviews_count: p.reviews_count ?? 0,
                   }}
                 />
               </div>
@@ -205,14 +208,14 @@ export default function TrendingProducts() {
 
       <div className="mt-10 pt-6 border-t border-slate-200 flex items-center justify-between">
         <span className="text-xs text-slate-500 font-medium hidden sm:inline-block">
-          Cập nhật liên tục theo doanh số và lượt đánh giá từ khách hàng
+          {t("home.trending.footer_note")}
         </span>
 
         <Link
           href="/san-pham"
           className="inline-flex items-center gap-2 text-xs sm:text-sm font-black text-slate-900 hover:text-red-600 uppercase tracking-wider transition-colors ml-auto group"
         >
-          Xem tất cả sản phẩm thể thao
+          {t("home.trending.view_all")}
           <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
         </Link>
       </div>

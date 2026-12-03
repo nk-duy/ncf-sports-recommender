@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useRef, useEffect, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -14,6 +15,7 @@ import {
 } from 'lucide-react';
 import type { AIExplanation } from '@/shared/types/aiExplanation';
 import { resolveApiBaseUrl } from '@/shared/lib/apiUrl';
+import { useHydrated } from '@/shared/hooks/useHydrated';
 
 const SPORTS_FALLBACK_IMAGE =
   'https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=400&q=80';
@@ -29,14 +31,6 @@ export interface VisualSearchProduct {
   reviews_count?: number;
   discount_percent?: number;
   ai_explanation?: AIExplanation;
-}
-
-interface VisualSearchMetadata {
-  feature_dim: number;
-  ncf_dim: number;
-  latency_ms: number;
-  total_matched: number;
-  sport_type?: string;
 }
 
 interface DemoSportSample {
@@ -100,9 +94,9 @@ interface VisualSearchModalProps {
 
 export default function VisualSearchModal({ isOpen, onClose, initialFile }: VisualSearchModalProps) {
   const router = useRouter();
+  const mounted = useHydrated();
   const [previewImage, setPreviewImage] = useState<string | null>(null);
   const [activeSampleTitle, setActiveSampleTitle] = useState<string>('');
-  const [selectedSport, setSelectedSport] = useState<string>('');
   const [loading, setLoading] = useState<boolean>(false);
   const [products, setProducts] = useState<VisualSearchProduct[]>([]);
   const [errorMsg, setErrorMsg] = useState<string>('');
@@ -169,7 +163,7 @@ export default function VisualSearchModal({ isOpen, onClose, initialFile }: Visu
 
         const data = await res.json();
         setProducts(data.products || []);
-      } catch (err: any) {
+      } catch (err: unknown) {
         console.error('Visual search request error:', err);
         setErrorMsg('Không thể kết nối đến hệ thống tìm kiếm ảnh. Vui lòng thử lại sau.');
       } finally {
@@ -194,7 +188,6 @@ export default function VisualSearchModal({ isOpen, onClose, initialFile }: Visu
           ? file.name
           : 'Ảnh đã dán từ Clipboard';
       setActiveSampleTitle(displayName);
-      setSelectedSport('');
 
       if (isFromPaste) {
         setPasteNotice('Đã nhận diện ảnh dán! Đang tìm sản phẩm...');
@@ -249,12 +242,13 @@ export default function VisualSearchModal({ isOpen, onClose, initialFile }: Visu
         videoRef.current.srcObject = mediaStream;
         videoRef.current.play().catch((err) => console.warn('Video play error:', err));
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Camera access error:', err);
       setIsCameraActive(false);
-      if (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError') {
+      const errName = err instanceof Error ? err.name : '';
+      if (errName === 'NotAllowedError' || errName === 'PermissionDeniedError') {
         setErrorMsg('Bạn đã từ chối cấp quyền Camera. Vui lòng cho phép quyền Camera trong cài đặt trình duyệt.');
-      } else if (err.name === 'NotFoundError' || err.name === 'DevicesNotFoundError') {
+      } else if (errName === 'NotFoundError' || errName === 'DevicesNotFoundError') {
         setErrorMsg('Không tìm thấy thiết bị Camera trên máy của bạn.');
       } else {
         setErrorMsg('Không thể mở Camera. Vui lòng kiểm tra lại thiết bị hoặc chọn tệp ảnh.');
@@ -306,12 +300,23 @@ export default function VisualSearchModal({ isOpen, onClose, initialFile }: Visu
   // Tự động giải phóng camera khi đóng modal hoặc unmount
   useEffect(() => {
     if (!isOpen) {
-      stopCamera();
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach((track) => track.stop());
+        streamRef.current = null;
+      }
+      if (videoRef.current) {
+        videoRef.current.srcObject = null;
+      }
+      const timer = setTimeout(() => setIsCameraActive(false), 0);
+      return () => clearTimeout(timer);
     }
     return () => {
-      stopCamera();
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach((track) => track.stop());
+        streamRef.current = null;
+      }
     };
-  }, [isOpen, stopCamera]);
+  }, [isOpen]);
 
   // Khử trùng lặp khi cả keydown và paste event cùng kích hoạt
   const processPastedFile = useCallback(
@@ -357,7 +362,6 @@ export default function VisualSearchModal({ isOpen, onClose, initialFile }: Visu
 
             setPreviewImage(text);
             setActiveSampleTitle('Ảnh dán từ liên kết');
-            setSelectedSport('');
             setPasteNotice('Đã nhận diện ảnh dán!');
             setTimeout(() => setPasteNotice(''), 3000);
             executeVisualSearch({
@@ -379,8 +383,7 @@ export default function VisualSearchModal({ isOpen, onClose, initialFile }: Visu
   // Xử lý sự kiện dán ảnh (paste event)
   const handlePasteEvent = useCallback(
     (e: ClipboardEvent | React.ClipboardEvent) => {
-      const clipboardData =
-        'clipboardData' in e ? e.clipboardData : (e as any).clipboardData;
+      const clipboardData = e.clipboardData;
       if (!clipboardData) return;
 
       // 1. Kiểm tra items trong clipboard (Snipping Tool, Win + Shift + S, sao chép ảnh từ web)
@@ -425,7 +428,6 @@ export default function VisualSearchModal({ isOpen, onClose, initialFile }: Visu
 
             setPreviewImage(src);
             setActiveSampleTitle('Ảnh dán từ liên kết');
-            setSelectedSport('');
             setPasteNotice('Đã nhận diện ảnh dán!');
             setTimeout(() => setPasteNotice(''), 3000);
             executeVisualSearch({
@@ -449,7 +451,6 @@ export default function VisualSearchModal({ isOpen, onClose, initialFile }: Visu
 
           setPreviewImage(text);
           setActiveSampleTitle('Ảnh dán từ liên kết');
-          setSelectedSport('');
           setPasteNotice('Đã nhận diện ảnh dán!');
           setTimeout(() => setPasteNotice(''), 3000);
           executeVisualSearch({
@@ -495,7 +496,10 @@ export default function VisualSearchModal({ isOpen, onClose, initialFile }: Visu
   // Xử lý ảnh được truyền sẵn từ bên ngoài (ví dụ dán tại ô tìm kiếm)
   useEffect(() => {
     if (isOpen && initialFile) {
-      handleFileProcess(initialFile, true);
+      const timer = setTimeout(() => {
+        handleFileProcess(initialFile, true);
+      }, 0);
+      return () => clearTimeout(timer);
     }
   }, [isOpen, initialFile, handleFileProcess]);
 
@@ -514,31 +518,36 @@ export default function VisualSearchModal({ isOpen, onClose, initialFile }: Visu
   };
 
   // Xử lý khi bấm chọn 1 trong 6 mẫu thể thao Demo
-  const handleSelectDemoSample = (sample: DemoSportSample) => {
-    stopCamera();
-    setPreviewImage(sample.imageUrl);
-    setActiveSampleTitle(sample.title);
-    setSelectedSport(sample.sport);
-    executeVisualSearch({
-      reference_product_id: sample.productId,
-      sport_type: sample.sport,
-      filename: sample.title,
-      top_k: 8,
-    });
-  };
+  const handleSelectDemoSample = useCallback(
+    (sample: DemoSportSample) => {
+      stopCamera();
+      setPreviewImage(sample.imageUrl);
+      setActiveSampleTitle(sample.title);
+      void executeVisualSearch({
+        reference_product_id: sample.productId,
+        sport_type: sample.sport,
+        filename: sample.title,
+        top_k: 8,
+      });
+    },
+    [stopCamera, executeVisualSearch]
+  );
 
   // Tự động kích hoạt mẫu đầu tiên khi mới mở modal lần đầu (chỉ khi không có initialFile)
   useEffect(() => {
     if (isOpen && !initialFile && products.length === 0 && !previewImage && !loading) {
-      handleSelectDemoSample(DEMO_SPORT_SAMPLES[0]);
+      const timer = setTimeout(() => {
+        handleSelectDemoSample(DEMO_SPORT_SAMPLES[0]);
+      }, 0);
+      return () => clearTimeout(timer);
     }
-  }, [isOpen, initialFile]);
+  }, [isOpen, initialFile, products.length, previewImage, loading, handleSelectDemoSample]);
 
-  if (!isOpen) return null;
+  if (!isOpen || !mounted || typeof document === 'undefined') return null;
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-5 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200"
+      className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm animate-in fade-in duration-200"
       onClick={(e) => {
         if (e.target === e.currentTarget) handleClose();
       }}
@@ -547,7 +556,7 @@ export default function VisualSearchModal({ isOpen, onClose, initialFile }: Visu
         ref={modalRef}
         tabIndex={-1}
         onPaste={handlePasteEvent}
-        className="bg-white rounded-3xl shadow-2xl w-[95vw] max-w-5xl h-[85vh] max-h-[85vh] flex flex-col overflow-hidden border border-slate-100 outline-none"
+        className="bg-white rounded-3xl shadow-2xl w-full max-w-5xl max-h-[90vh] flex flex-col overflow-hidden border border-slate-100 outline-none"
       >
         {/* Header Modal */}
         <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-100 bg-white shrink-0">
@@ -575,7 +584,7 @@ export default function VisualSearchModal({ isOpen, onClose, initialFile }: Visu
         </div>
 
         {/* Nội dung Modal: Split-View 2 Cột (Trái - Phải) */}
-        <div className="flex-1 min-h-0 overflow-hidden grid grid-cols-1 md:grid-cols-12">
+        <div className="flex-1 min-h-0 overflow-y-auto md:overflow-hidden grid grid-cols-1 md:grid-cols-12">
           {/* CỘT TRÁI (md:col-span-4): Khung ảnh Google Lens / Camera, 3 Nút Thao Tác & 6 Mẫu thể thao */}
           <div className="md:col-span-4 bg-slate-50/80 border-r border-slate-100 p-4 sm:p-5 flex flex-col overflow-y-auto">
             {/* Input file ẩn */}
@@ -897,15 +906,23 @@ export default function VisualSearchModal({ isOpen, onClose, initialFile }: Visu
                               {p.name}
                             </h4>
 
-                            {/* Đánh giá sao & Đã bán */}
-                            <div className="mt-1 flex items-center gap-1 text-[11px] text-amber-600 font-bold">
-                              <Star size={11} className="fill-amber-400 text-amber-400" />
-                              <span>{p.rating ? Number(p.rating).toFixed(1) : '5.0'}</span>
-                              {p.reviews_count ? (
-                                <span className="text-slate-400 font-normal text-[10px]">
-                                  ({p.reviews_count})
+                            {/* Đánh giá sao thực tế */}
+                            <div className="mt-1 flex items-center gap-1 text-[11px]">
+                              {(p.reviews_count ?? 0) > 0 ? (
+                                <>
+                                  <Star size={11} className="fill-amber-400 text-amber-400 shrink-0" />
+                                  <span className="text-amber-600 font-bold">
+                                    {Number(p.rating ?? 0).toFixed(1)}
+                                  </span>
+                                  <span className="text-slate-400 font-normal text-[10px]">
+                                    ({p.reviews_count})
+                                  </span>
+                                </>
+                              ) : (
+                                <span className="text-[10.5px] text-slate-400 font-normal">
+                                  Chưa có đánh giá
                                 </span>
-                              ) : null}
+                              )}
                             </div>
 
                             {/* Giá bán nổi bật màu đỏ */}
@@ -913,7 +930,7 @@ export default function VisualSearchModal({ isOpen, onClose, initialFile }: Visu
                               <span className="text-xs sm:text-sm font-bold text-red-600">
                                 {salePrice.toLocaleString('vi-VN')}đ
                               </span>
-                              {p.discount_percent && p.discount_percent > 0 && (
+                              {(p.discount_percent ?? 0) > 0 && (
                                 <span className="text-[10px] text-slate-400 line-through">
                                   {p.price.toLocaleString('vi-VN')}đ
                                 </span>
@@ -954,7 +971,8 @@ export default function VisualSearchModal({ isOpen, onClose, initialFile }: Visu
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
 

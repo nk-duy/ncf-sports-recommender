@@ -98,7 +98,10 @@ export function useAdminAttributes() {
   }, [fallbackToLocalStorage]);
 
   useEffect(() => {
-    fetchAttributes();
+    const timer = setTimeout(() => {
+      void fetchAttributes();
+    }, 0);
+    return () => clearTimeout(timer);
   }, [fetchAttributes]);
 
   const syncLocalStorage = (

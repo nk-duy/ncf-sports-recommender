@@ -1,5 +1,6 @@
-from typing import List, Optional
-from fastapi import APIRouter, HTTPException, Query, Depends, Request
+from typing import Optional
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel
 
 from app.schemas.order import OrderCreate, OrderPaymentStatusUpdate

@@ -35,31 +35,32 @@ export default function OrderFilterHeader({
   return (
     <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
       {/* Header Section */}
-      <div className="p-6 border-b border-gray-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-xl font-bold text-gray-900 mb-1 flex items-center gap-2">
-            <ShoppingBag size={22} className="text-blue-600" />
-            Lịch sử mua hàng
-          </h2>
-          <p className="text-sm text-gray-500">
-            Quản lý chi tiết và theo dõi tiến độ các đơn hàng thể thao của bạn
+      <div className="p-5 border-b border-gray-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-xl font-bold text-gray-900 tracking-tight flex items-center gap-2.5">
+            <ShoppingBag size={20} className="text-blue-600 shrink-0" />
+            <span className="truncate">Lịch sử mua hàng</span>
+          </h1>
+          <p className="text-sm text-gray-500 mt-0.5 truncate">
+            Quản lý chi tiết và theo dõi tiến độ các đơn hàng thể thao của bạn.
           </p>
         </div>
-        <div className="text-sm font-medium text-gray-700 bg-gray-50 px-3 py-1.5 rounded-lg border border-gray-100 self-start sm:self-auto">
+        <div className="text-xs sm:text-sm font-medium text-gray-700 bg-gray-50 px-3 py-1.5 rounded-lg border border-gray-100 self-start sm:self-auto shrink-0 whitespace-nowrap">
           Tổng cộng: <span className="font-bold text-blue-600">{orders.length} đơn</span>
         </div>
       </div>
 
       {/* Tabs Section */}
-      <div className="flex px-6 overflow-x-auto hide-scrollbar gap-6 border-b border-gray-100">
+      <div className="flex px-5 overflow-x-auto hide-scrollbar gap-5 border-b border-gray-100">
         {ORDER_TABS.map(tab => (
           <button
             key={tab.value}
+            type="button"
             onClick={() => {
               setActiveTab(tab.value);
               setCurrentPage(1);
             }}
-            className={`py-4 text-sm font-medium whitespace-nowrap border-b-2 transition-colors flex items-center ${
+            className={`py-3 text-sm font-medium whitespace-nowrap border-b-2 transition-colors flex items-center cursor-pointer ${
               activeTab === tab.value
                 ? "border-blue-600 text-blue-600 font-semibold"
                 : "border-transparent text-gray-500 hover:text-gray-900"

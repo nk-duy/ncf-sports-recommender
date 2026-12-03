@@ -1,6 +1,6 @@
 'use client';
 import React, { useState, useEffect, useCallback } from "react";
-import { X, Award, Tag } from "lucide-react";
+import { X, Award, Tag, AlertTriangle, TrendingUp } from "lucide-react";
 import { notifications } from "@mantine/notifications";
 
 import ProductCategoryCascade from "./form/ProductCategoryCascade";
@@ -90,6 +90,7 @@ export default function ProductFormModal({ isOpen, onClose, onSuccess, editingPr
     product_id: "",
     name: "",
     price: 0,
+    import_price: 0,
     image_url: "",
     stock: 0,
     rating: 5.0,
@@ -108,6 +109,7 @@ export default function ProductFormModal({ isOpen, onClose, onSuccess, editingPr
 
   const [selectedGenders, setSelectedGenders] = useState<string[]>(['Unisex']);
   const [isPriceFocused, setIsPriceFocused] = useState<boolean>(false);
+  const [isImportPriceFocused, setIsImportPriceFocused] = useState<boolean>(false);
   const [isStockFocused, setIsStockFocused] = useState<boolean>(false);
   const [hasManualVariantEdit, setHasManualVariantEdit] = useState<boolean>(false);
   const [availableBrands, setAvailableBrands] = useState<string[]>(DEFAULT_BRANDS);
@@ -196,9 +198,11 @@ export default function ProductFormModal({ isOpen, onClose, onSuccess, editingPr
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setSelectedGenders(parsedGenders.length > 0 ? parsedGenders : ['Unisex']);
       setIsPriceFocused(false);
+      setIsImportPriceFocused(false);
       setIsStockFocused(false);
 
       const initPrice = editingProduct.price || 0;
+      const initImportPrice = editingProduct.import_price || 0;
       const initStock = editingProduct.stock !== undefined ? editingProduct.stock : 100;
       const initColors = Array.isArray(editingProduct.colors)
         ? editingProduct.colors
@@ -226,6 +230,7 @@ export default function ProductFormModal({ isOpen, onClose, onSuccess, editingPr
         product_id: editingProduct.product_id || "",
         name: editingProduct.name || "",
         price: initPrice,
+        import_price: initImportPrice,
         image_url: editingProduct.image_url || "",
         stock: syncedVariants.length > 0
           ? syncedVariants.reduce((sum, v) => sum + (v.stock || 0), 0)
@@ -252,6 +257,7 @@ export default function ProductFormModal({ isOpen, onClose, onSuccess, editingPr
     } else {
       setSelectedGenders(['Unisex']);
       setIsPriceFocused(false);
+      setIsImportPriceFocused(false);
       setIsStockFocused(false);
       setHasManualVariantEdit(false);
       setActiveSizeCategory('clothing');
@@ -263,6 +269,7 @@ export default function ProductFormModal({ isOpen, onClose, onSuccess, editingPr
         product_id: randomSku,
         name: "",
         price: 0,
+        import_price: 0,
         image_url: "",
         stock: 0,
         rating: 5.0,
@@ -574,91 +581,163 @@ export default function ProductFormModal({ isOpen, onClose, onSuccess, editingPr
               </div>
             </div>
 
-            {/* Row 3: Price & Stock (Chia đôi cân bằng 50/50, ngang hàng, không chú thích) */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-sm font-semibold text-gray-700 mb-1">Giá bán *</label>
-                <div className="relative">
+            {/* Row 3: Giá nhập, Giá bán & Tồn kho */}
+            <div className="space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div>
+                  <label className="block text-sm font-semibold text-gray-700 mb-1">Giá nhập</label>
+                  <div className="relative">
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={
+                        isImportPriceFocused
+                          ? (formData.import_price === 0 ? '' : String(formData.import_price))
+                          : (formData.import_price > 0 ? formData.import_price.toLocaleString('vi-VN') : '')
+                      }
+                      onFocus={(e) => {
+                        setIsImportPriceFocused(true);
+                        e.target.select();
+                      }}
+                      onChange={(e) => {
+                        const raw = e.target.value.replace(/\D/g, '');
+                        const num = raw === '' ? 0 : parseInt(raw, 10);
+                        setFormData(prev => ({ ...prev, import_price: num }));
+                      }}
+                      onBlur={() => {
+                        setIsImportPriceFocused(false);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.currentTarget.blur();
+                        }
+                      }}
+                      placeholder="0"
+                      className="w-full px-3.5 py-2.5 pr-12 border border-gray-300 rounded-xl text-sm font-bold text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none"
+                    />
+                    <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-gray-400 pointer-events-none">
+                      VNĐ
+                    </span>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-sm font-semibold text-gray-700 mb-1">Giá bán *</label>
+                  <div className="relative">
+                    <input
+                      required
+                      type="text"
+                      inputMode="numeric"
+                      value={
+                        isPriceFocused
+                          ? (formData.price === 0 ? '' : String(formData.price))
+                          : (formData.price > 0 ? formData.price.toLocaleString('vi-VN') : '')
+                      }
+                      onFocus={(e) => {
+                        setIsPriceFocused(true);
+                        e.target.select();
+                      }}
+                      onChange={(e) => {
+                        const raw = e.target.value.replace(/\D/g, '');
+                        const num = raw === '' ? 0 : parseInt(raw, 10);
+                        setFormData(prev => ({ ...prev, price: num }));
+                      }}
+                      onBlur={() => {
+                        setIsPriceFocused(false);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.currentTarget.blur();
+                        }
+                      }}
+                      placeholder="0"
+                      className={`w-full px-3.5 py-2.5 pr-12 border rounded-xl text-sm font-bold focus:ring-2 outline-none ${
+                        formData.import_price > 0 && formData.price > 0 && formData.price < formData.import_price
+                          ? 'border-rose-400 bg-rose-50/40 text-rose-700 focus:ring-rose-500'
+                          : 'border-gray-300 text-blue-600 focus:ring-blue-500'
+                      }`}
+                    />
+                    <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-gray-400 pointer-events-none">
+                      VNĐ
+                    </span>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-sm font-semibold text-gray-700 mb-1">
+                    Số lượng tồn kho *
+                  </label>
                   <input
                     required
-                    type="text"
-                    inputMode="numeric"
+                    type="number"
+                    min={0}
+                    placeholder="0"
                     value={
-                      isPriceFocused
-                        ? (formData.price === 0 ? '' : String(formData.price))
-                        : (formData.price > 0 ? formData.price.toLocaleString('vi-VN') : '')
+                      isStockFocused
+                        ? (formData.stock === 0 ? '' : String(formData.stock))
+                        : String(formData.stock)
                     }
-                    onFocus={(e) => {
-                      setIsPriceFocused(true);
+                    onFocus={e => {
+                      setIsStockFocused(true);
                       e.target.select();
                     }}
-                    onChange={(e) => {
-                      const raw = e.target.value.replace(/\D/g, '');
-                      const num = raw === '' ? 0 : parseInt(raw, 10);
-                      setFormData(prev => ({ ...prev, price: num }));
-                    }}
-                    onBlur={() => {
-                      setIsPriceFocused(false);
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.currentTarget.blur();
+                    onBlur={() => setIsStockFocused(false)}
+                    onChange={e => {
+                      const rawVal = e.target.value === '' ? 0 : Number(e.target.value);
+                      const newTotal = Math.max(0, rawVal);
+                      setHasManualVariantEdit(false);
+
+                      if (formData.variants.length > 0) {
+                        const count = formData.variants.length;
+                        const base = Math.floor(newTotal / count);
+                        let rem = newTotal % count;
+                        const updatedVariants = formData.variants.map(v => {
+                          const extra = rem > 0 ? 1 : 0;
+                          if (rem > 0) rem--;
+                          return { ...v, stock: base + extra };
+                        });
+                        setFormData(prev => ({
+                          ...prev,
+                          stock: newTotal,
+                          variants: updatedVariants,
+                        }));
+                      } else {
+                        setFormData(prev => ({ ...prev, stock: newTotal }));
                       }
                     }}
-                    placeholder="0"
-                    className="w-full px-3.5 py-2.5 pr-10 border border-gray-300 rounded-xl text-sm font-bold text-blue-600 focus:ring-2 focus:ring-blue-500 outline-none"
+                    className="w-full px-3.5 py-2.5 border border-gray-300 rounded-xl text-sm font-bold text-blue-600 focus:ring-2 focus:ring-blue-500 outline-none"
                   />
-                  <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-gray-400 pointer-events-none">
-                    VNĐ
-                  </span>
                 </div>
               </div>
 
-              <div>
-                <label className="block text-sm font-semibold text-gray-700 mb-1">
-                  Số lượng tồn kho *
-                </label>
-                <input
-                  required
-                  type="number"
-                  min={0}
-                  placeholder="0"
-                  value={
-                    isStockFocused
-                      ? (formData.stock === 0 ? '' : String(formData.stock))
-                      : String(formData.stock)
-                  }
-                  onFocus={e => {
-                    setIsStockFocused(true);
-                    e.target.select();
-                  }}
-                  onBlur={() => setIsStockFocused(false)}
-                  onChange={e => {
-                    const rawVal = e.target.value === '' ? 0 : Number(e.target.value);
-                    const newTotal = Math.max(0, rawVal);
-                    setHasManualVariantEdit(false);
-
-                    if (formData.variants.length > 0) {
-                      const count = formData.variants.length;
-                      const base = Math.floor(newTotal / count);
-                      let rem = newTotal % count;
-                      const updatedVariants = formData.variants.map(v => {
-                        const extra = rem > 0 ? 1 : 0;
-                        if (rem > 0) rem--;
-                        return { ...v, stock: base + extra };
-                      });
-                      setFormData(prev => ({
-                        ...prev,
-                        stock: newTotal,
-                        variants: updatedVariants,
-                      }));
-                    } else {
-                      setFormData(prev => ({ ...prev, stock: newTotal }));
-                    }
-                  }}
-                  className="w-full px-3.5 py-2.5 border border-gray-300 rounded-xl text-sm font-bold text-blue-600 focus:ring-2 focus:ring-blue-500 outline-none"
-                />
-              </div>
+              {/* Cảnh báo khi Giá bán < Giá nhập hoặc hiển thị Lợi nhuận dự kiến */}
+              {formData.price > 0 && formData.import_price > 0 && (
+                formData.price < formData.import_price ? (
+                  <div className="flex items-start gap-2.5 p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs">
+                    <AlertTriangle size={16} className="text-rose-600 shrink-0 mt-0.5" />
+                    <div className="leading-relaxed">
+                      <span className="font-bold">Cảnh báo lỗ vốn:</span> Giá bán (
+                      <strong>{formData.price.toLocaleString('vi-VN')} VNĐ</strong>) đang thấp hơn Giá nhập (
+                      <strong>{formData.import_price.toLocaleString('vi-VN')} VNĐ</strong>). Lỗ dự kiến:{' '}
+                      <strong className="text-rose-700">
+                        {(formData.price - formData.import_price).toLocaleString('vi-VN')} VNĐ
+                      </strong>{' '}
+                      / sản phẩm. Vui lòng kiểm tra kỹ trước khi lưu!
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex items-center justify-between gap-2 px-3.5 py-2 rounded-xl bg-emerald-50/70 border border-emerald-200/80 text-emerald-800 text-xs">
+                    <span className="flex items-center gap-1.5 font-medium">
+                      <TrendingUp size={14} className="text-emerald-600" />
+                      Lợi nhuận dự kiến mỗi sản phẩm:
+                    </span>
+                    <span className="font-bold tabular-nums">
+                      +{(formData.price - formData.import_price).toLocaleString('vi-VN')} VNĐ (
+                      {Math.round(((formData.price - formData.import_price) / formData.price) * 100)}%)
+                    </span>
+                  </div>
+                )
+              )}
             </div>
 
             {/* Row 4: Sport Type, Product Type & Subcategories (Extracted Component) */}

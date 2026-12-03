@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ArrowUpRight } from 'lucide-react';
 import { resolveApiBaseUrl } from '@/shared/lib/apiUrl';
+import { useLanguage } from '@/shared/context/LanguageContext';
 
 interface BrandItem {
   name: string;
@@ -40,6 +41,7 @@ const PRIORITY_BRANDS = [
 ];
 
 export default function BrandLogos() {
+  const { t } = useLanguage();
   const [brands, setBrands] = useState<BrandItem[]>([
     { name: 'Nike', logo: BRAND_PRESETS['Nike'] },
     { name: 'Adidas', logo: BRAND_PRESETS['Adidas'] },
@@ -94,10 +96,10 @@ export default function BrandLogos() {
       <div className="w-full mx-auto px-4 sm:px-8 lg:px-12 xl:px-16 mb-4 flex items-center justify-between">
         <div className="flex items-center gap-3">
           <p className="text-xs font-black uppercase tracking-[3px] text-slate-500">
-            Thương Hiệu Thể Thao Hàng Đầu
+            {t('home.brands.title')}
           </p>
           <span className="hidden sm:inline-block px-2 py-0.5 rounded-full bg-slate-100 text-[10px] font-bold text-slate-500">
-            Rê chuột để dừng lại
+            {t('home.brands.hover_hint')}
           </span>
         </div>
 
@@ -105,7 +107,7 @@ export default function BrandLogos() {
           href="/san-pham"
           className="inline-flex items-center gap-1 text-xs font-bold text-blue-600 hover:text-blue-700 transition group/link"
         >
-          <span>Xem tất cả ({totalCount} hãng)</span>
+          <span>{t('home.brands.view_all').replace('{count}', String(totalCount))}</span>
           <ArrowUpRight size={14} className="group-hover/link:translate-x-0.5 group-hover/link:-translate-y-0.5 transition-transform" />
         </Link>
       </div>

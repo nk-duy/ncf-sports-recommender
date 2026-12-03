@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Truck, X, Sparkles, Check, ExternalLink } from 'lucide-react';
 import { notifications } from '@mantine/notifications';
 import type { OrderItem } from '../types';
@@ -71,6 +71,7 @@ function ShippingModalInner({
     buildDefaultTrackingCode(order, resolveInitialCarrier(order, customerShippingMethod))
   );
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const codeSeqRef = useRef(0);
 
   const handleSelectCarrier = (selectedId: string) => {
     setCarrier(selectedId);
@@ -79,8 +80,13 @@ function ShippingModalInner({
     const cleanId = (order._id || '')
       .substring(Math.max(0, (order._id || '').length - 6))
       .toUpperCase();
-    const rand = Math.floor(1000 + Math.random() * 9000);
-    setTrackingCode(`${prefix}${cleanId}${rand}`);
+    let hash = 0;
+    for (let i = 0; i < cleanId.length; i++) {
+      hash = (hash * 31 + cleanId.charCodeAt(i)) % 9000;
+    }
+    codeSeqRef.current = (codeSeqRef.current + 1) % 9000;
+    const suffix = 1000 + ((Math.abs(hash) + codeSeqRef.current * 137) % 9000);
+    setTrackingCode(`${prefix}${cleanId}${suffix}`);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {

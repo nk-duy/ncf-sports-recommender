@@ -17,17 +17,15 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const [isAuthorized, setIsAuthorized] = useState<boolean>(false);
   const [authChecking, setAuthChecking] = useState<boolean>(true);
   const [mobileOpenPathname, setMobileOpenPathname] = useState<string | null>(null);
-  const [isCollapsed, setIsCollapsed] = useState<boolean>(false);
-  const [pendingOrders, setPendingOrders] = useState<number>(0);
-
-  useEffect(() => {
+  const [isCollapsed, setIsCollapsed] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
     try {
-      const saved = localStorage.getItem('kady_admin_sidebar_collapsed') === 'true';
-      if (saved) setIsCollapsed(true);
+      return localStorage.getItem('kady_admin_sidebar_collapsed') === 'true';
     } catch {
-      // ignore storage errors
+      return false;
     }
-  }, []);
+  });
+  const [pendingOrders, setPendingOrders] = useState<number>(0);
 
   const mobileMenuOpen = mobileOpenPathname === pathname;
 

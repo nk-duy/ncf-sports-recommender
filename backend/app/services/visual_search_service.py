@@ -1,12 +1,10 @@
 import asyncio
-import io
-import os
 import json
-import time
-import base64
 import logging
+import os
+import time
 import urllib.request
-from typing import Optional, List, Dict, Any, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 from PIL import Image
@@ -17,7 +15,10 @@ from app.services.recommendation_service import recommendation_service
 from app.core.rec_utils import filter_duplicate_recommendations
 from app.ml.visual_encoder import (
     VISUAL_FEATURE_DIM,
+    _resize_preserve_aspect,
     coerce_to_pil_image,
+    crop_to_foreground,
+    detect_white_background_mask,
     encode_image_pil,
     warm_load_visual_encoder,
 )
@@ -34,55 +35,71 @@ VISUAL_FEATURES_PATH = os.path.join(
 
 def extract_visual_features_48d(img_input: Any) -> np.ndarray:
     """
-    Bộ trích xuất 48 chiều dự phòng (RGB + Sobel 3 vùng không gian)
-    phục vụ khả năng rollback tức thời về visual_features_48d_backup.json.
+    Bộ trích xuất 48 chiều dự phòng (HSV/RGB + Sobel 3 vùng không gian trên vật thể trung tâm)
+    kèm tự động cắt bỏ và giảm tối đa trọng số pixel nền trắng/xám nhạt (R>235, G>235, B>235).
     """
-    img = coerce_to_pil_image(img_input)
+    pil_img = coerce_to_pil_image(img_input)
+    cropped, orig_fg_ratio, _ = crop_to_foreground(pil_img)
 
-    # Đưa ảnh về kích thước chuẩn 64x64
-    img = img.resize((64, 64), Image.Resampling.BILINEAR)
-    arr = np.array(img, dtype=np.float32) / 255.0  # (64, 64, 3)
+    # Đưa ảnh vật thể đã cắt gọn về kích thước chuẩn 64x64 giữ nguyên tỷ lệ khung hình gốc
+    img = _resize_preserve_aspect(cropped, target_size=64)
+    arr_u8 = np.asarray(img, dtype=np.uint8)
+    arr = arr_u8.astype(np.float32) / 255.0  # (64, 64, 3)
 
-    is_white = (arr[:, :, 0] > 0.94) & (arr[:, :, 1] > 0.94) & (arr[:, :, 2] > 0.94)
-    is_black = (arr[:, :, 0] < 0.08) & (arr[:, :, 1] < 0.08) & (arr[:, :, 2] < 0.08)
-    is_bg = is_white | is_black
+    is_white_bg, is_light_gray_bg = detect_white_background_mask(arr_u8)
+    fg_bool = ~(is_white_bg | is_light_gray_bg)
 
-    weights = np.full((64, 64), fill_value=0.25 / (64 * 64 - 40 * 40), dtype=np.float32)
-    weights[12:52, 12:52] = 0.75 / (40.0 * 40.0)
-    weights[is_bg] *= 0.10
+    if orig_fg_ratio < 0.015 or not np.any(fg_bool):
+        blank_vec = np.zeros(48, dtype=np.float32)
+        blank_vec[-1] = 1.0
+        return blank_vec
+
+    # Ưu tiên mạnh vùng vật thể ở trung tâm và triệt tiêu nền trắng (0.002)
+    weights = np.full((64, 64), fill_value=0.20 / (64 * 64 - 40 * 40), dtype=np.float32)
+    weights[12:52, 12:52] = 0.80 / (40.0 * 40.0)
+    weights[is_light_gray_bg] *= 0.03
+    weights[is_white_bg] *= 0.002
     weights = weights / (np.sum(weights) + 1e-8)
 
     regions_and_weights = [
-        (arr[12:52, 12:52, :], weights[12:52, 12:52]),
-        (arr[0:32, :, :], weights[0:32, :]),
-        (arr[32:64, :, :], weights[32:64, :]),
+        (arr[12:52, 12:52, :], weights[12:52, 12:52], fg_bool[12:52, 12:52]),
+        (arr[0:32, :, :], weights[0:32, :], fg_bool[0:32, :]),
+        (arr[32:64, :, :], weights[32:64, :], fg_bool[32:64, :]),
     ]
 
     features: List[float] = []
-    for r, w_sub in regions_and_weights:
+    for r, w_sub, z_fg in regions_and_weights:
         w_norm = w_sub / (np.sum(w_sub) + 1e-8)
 
         mean_rgb = np.sum(r * w_norm[:, :, None], axis=(0, 1))
         var_rgb = np.sum(((r - mean_rgb) ** 2) * w_norm[:, :, None], axis=(0, 1))
         std_rgb = np.sqrt(np.maximum(var_rgb, 0.0))
 
+        # Độ sáng & biên cạnh Sobel chỉ tập trung vào vật thể chính
         gray = 0.299 * r[:, :, 0] + 0.587 * r[:, :, 1] + 0.114 * r[:, :, 2]
         mean_lum = float(np.sum(gray * w_norm))
         std_lum = float(np.sqrt(np.maximum(np.sum(((gray - mean_lum) ** 2) * w_norm), 0.0)))
 
         gx = np.diff(gray, axis=1)
         gy = np.diff(gray, axis=0)
-
-        mean_abs_gx = float(np.mean(np.abs(gx)))
-        std_gx = float(np.std(gx))
-        mean_abs_gy = float(np.mean(np.abs(gy)))
-        std_gy = float(np.std(gy))
-
+        fg_e = z_fg[:-1, :-1]
         mag = np.sqrt(gx[:-1, :] ** 2 + gy[:, :-1] ** 2)
-        mean_mag = float(np.mean(mag))
-        std_mag = float(np.std(mag))
-        max_mag = float(np.max(mag))
-        p75_mag = float(np.percentile(mag, 75))
+
+        if np.any(fg_e):
+            gx_fg = gx[:-1, :][fg_e]
+            gy_fg = gy[:, :-1][fg_e]
+            mag_fg = mag[fg_e]
+            mean_abs_gx = float(np.mean(np.abs(gx_fg)))
+            std_gx = float(np.std(gx_fg))
+            mean_abs_gy = float(np.mean(np.abs(gy_fg)))
+            std_gy = float(np.std(gy_fg))
+            mean_mag = float(np.mean(mag_fg))
+            std_mag = float(np.std(mag_fg))
+            max_mag = float(np.max(mag_fg))
+            p75_mag = float(np.percentile(mag_fg, 75))
+        else:
+            mean_abs_gx = std_gx = mean_abs_gy = std_gy = 0.0
+            mean_mag = std_mag = max_mag = p75_mag = 0.0
 
         zone_feats = [
             float(mean_rgb[0]), float(mean_rgb[1]), float(mean_rgb[2]),
@@ -102,8 +119,10 @@ def extract_visual_features_48d(img_input: Any) -> np.ndarray:
 def extract_visual_features(img_input: Any, target_dim: int = VISUAL_FEATURE_DIM) -> np.ndarray:
     """
     Trích xuất vector đặc trưng thị giác chuẩn hóa L2:
-    - Mặc định (512D): Sử dụng mạng học sâu ResNet-18 (bỏ lớp fc cuối) qua encode_image_pil.
-    - Tương thích ngược (48D): Tự động chuyển về Sobel-RGB 48D nếu kho đặc trưng đang dùng bản backup 48D.
+    - Tự động phát hiện và loại bỏ/giảm tối đa trọng số nền trắng/xám nhạt (R>235, G>235, B>235)
+      để tập trung vào đặc trưng màu sắc (HSV/RGB Histogram & Moments) và biên cạnh Sobel của vật thể trung tâm.
+    - Mặc định (512D): Sử dụng bộ mã hóa 512D (encode_image_pil).
+    - Tương thích ngược (48D): Tự động chuyển về Sobel-RGB 48D đã khử nền trắng nếu kho đặc trưng đang dùng bản backup 48D.
     """
     if target_dim == 48:
         return extract_visual_features_48d(img_input)
@@ -125,10 +144,35 @@ class VisualSearchService:
         self._feature_pids: List[str] = []
         self._feature_dim: int = VISUAL_FEATURE_DIM
         self._loaded_from_disk: bool = False
+        self._features_mtime: float = 0.0
+        self._blank_white_ref: Optional[np.ndarray] = None
+        self._neutral_gray_ref: Optional[np.ndarray] = None
 
     @property
     def feature_dim(self) -> int:
         return self._feature_dim
+
+    def _ensure_blank_refs(self) -> None:
+        """Tạo chữ ký tham chiếu cho ảnh nền trắng toàn phần và ảnh xám mặc định để loại trừ khi suy luận bộ môn."""
+        if self._blank_white_ref is None or self._blank_white_ref.shape[0] != self._feature_dim:
+            white_img = Image.new("RGB", (64, 64), color=(255, 255, 255))
+            self._blank_white_ref = extract_visual_features(white_img, target_dim=self._feature_dim)
+            neutral_img = Image.new("RGB", (64, 64), color=(128, 128, 128))
+            self._neutral_gray_ref = extract_visual_features(neutral_img, target_dim=self._feature_dim)
+
+    def _is_blank_or_white_vector(self, vec: np.ndarray) -> bool:
+        """Kiểm tra xem vector đặc trưng có thuộc ảnh nền trắng toàn phần / ảnh lỗi dự phòng không."""
+        self._ensure_blank_refs()
+        if vec.shape[0] != self._feature_dim:
+            return True
+        if self._blank_white_ref is not None and float(np.dot(vec, self._blank_white_ref)) > 0.90:
+            return True
+        if self._neutral_gray_ref is not None and float(np.dot(vec, self._neutral_gray_ref)) > 0.97:
+            return True
+        # Kiểm tra chữ ký ảnh nền trắng toàn phần (chỉ phần tử cuối = 1.0)
+        if float(vec[-1]) > 0.95:
+            return True
+        return False
 
     def load_visual_features(self) -> int:
         """Nạp nóng mô hình trích xuất 512D và ma trận vector đặc trưng (N x D) từ đĩa lên RAM"""
@@ -167,6 +211,9 @@ class VisualSearchService:
             self._feature_dim = detected_dim
             self._feature_matrix = np.vstack(rows).astype(np.float32) if rows else None
             self._loaded_from_disk = True
+            self._features_mtime = os.path.getmtime(VISUAL_FEATURES_PATH)
+            self._blank_white_ref = None
+            self._ensure_blank_refs()
             logger.info(
                 f"[VisualSearch] Đã nạp nóng ma trận {len(loaded_cache)}x{detected_dim}D vào RAM."
             )
@@ -206,7 +253,7 @@ class VisualSearchService:
                 logger.warning(f"[VisualSearch] Không thể tải ảnh sản phẩm {pid} ({img_url}): {e}")
 
         if feat_vec is None:
-            neutral_img = Image.new("RGB", (224, 224), color=(128, 128, 128))
+            neutral_img = Image.new("RGB", (64, 64), color=(128, 128, 128))
             feat_vec = extract_visual_features(neutral_img, target_dim=self._feature_dim)
 
         self._product_features_cache[pid] = feat_vec
@@ -226,23 +273,36 @@ class VisualSearchService:
         """Phân loại nhóm ngữ nghĩa chính của sản phẩm: giay, quan_ao, vot, bong, vo_phukien, leu_trai, tui_balo, khac"""
         name = (product.name or "").lower()
         ptype = (product.product_type or "").lower()
+        sub_cat = (getattr(product, "sub_category", "") or "").lower()
         cat = " ".join(product.category or []).lower()
-        combined = f"{name} {ptype} {cat}"
+        combined = f"{name} {ptype} {sub_cat} {cat}"
 
-        if any(k in combined for k in ["giày", "dép", "shoe", "sneaker", "boot"]):
+        # Ưu tiên phân tách rõ quả bóng thi đấu vs lưới/cột/phụ kiện cùng sub_category "Quả Bóng Chuyền"
+        if any(k in name for k in ["giày", "dép", "shoe", "sneaker", "boot"]):
             return "giay"
-        if any(k in combined for k in ["vớ", "tất", "sock"]):
+        if any(k in name for k in ["vớ", "tất", "sock"]):
             return "vo_phukien"
-        if any(k in combined for k in ["áo", "quần", "jacket", "shirt", "short", "jersey", "bộ đồ"]):
+        if any(k in name for k in ["băng bảo vệ", "kneepad", "knee", "găng tay", "bọc ống đồng", "mũ", "nón", "bình nước", "đồng hồ"]):
+            return "vo_phukien"
+        if any(k in name for k in ["lưới", "net", "antenna", "scorebook", "pump", "bơm", "boundary", "spectrum", "tournament flex", "spiker flex", "triball", "portable swimming", "colossal"]):
+            return "thiet_bi_san"
+        if any(k in name for k in ["áo", "quần", "jacket", "shirt", "short", "jersey", "bộ đồ"]):
             return "quan_ao"
-        if any(k in combined for k in ["vợt", "racket", "paddle"]):
+        if any(k in name for k in ["vợt", "racket", "paddle", "ống cầu lông", "shuttlecock"]):
             return "vot"
-        if any(k in combined for k in ["bóng", "ball"]):
-            return "bong"
+        if any(k in name for k in ["quả bóng", "ball", "mikasa", "molten", "tachikara", "spalding", "wilson"]):
+            if not any(k in name for k in ["net", "lưới", "bơm", "pump", "túi", "bag", "cart", "holder"]):
+                return "bong"
         if any(k in combined for k in ["lều", "cắm trại", "camping", "thảm yoga"]):
             return "leu_trai"
         if any(k in combined for k in ["balo", "túi", "bag"]):
             return "tui_balo"
+        if any(k in combined for k in ["giày", "dép"]):
+            return "giay"
+        if any(k in combined for k in ["vợt"]):
+            return "vot"
+        if any(k in combined for k in ["bóng"]):
+            return "bong"
         return "khac"
 
     @staticmethod
@@ -256,17 +316,17 @@ class VisualSearchService:
 
         import re
         fn = re.sub(r'[-_./\\]+', ' ', filename.lower()).strip()
-        if any(k in fn for k in ["bong chuyen", "chuyen", "volleyball"]):
+        if any(k in fn for k in ["bong chuyen", "bóng chuyền", "chuyen", "volleyball", "mikasa", "molten"]):
             return "Bóng chuyền"
-        if any(k in fn for k in ["cau long", "badminton", "vot cau long"]):
+        if any(k in fn for k in ["cau long", "cầu lông", "badminton", "vot cau long"]):
             return "Cầu lông"
-        if any(k in fn for k in ["da bong", "bong da", "football", "soccer", "giay da", "san co"]):
+        if any(k in fn for k in ["da bong", "đá bóng", "bong da", "bóng đá", "football", "soccer", "giay da", "san co"]):
             return "Đá bóng"
-        if any(k in fn for k in ["chay bo", "running", "chay", "marathon"]):
+        if any(k in fn for k in ["chay bo", "chạy bộ", "running", "chay", "marathon"]):
             return "Chạy bộ"
         if any(k in fn for k in ["pickle", "pickleball", "padel"]):
             return "Pickleball"
-        if any(k in fn for k in ["da ngoai", "outdoor", "leu", "camping", "cam trai"]):
+        if any(k in fn for k in ["da ngoai", "dã ngoại", "outdoor", "leu", "camping", "cam trai"]):
             return "Dã ngoại"
         if any(k in fn for k in ["gym", "fitness", "dumbbell", "yoga", "ta tay", "tap ta", "ta don"]):
             return "Gym & Fitness"
@@ -284,17 +344,19 @@ class VisualSearchService:
         top_k: int = 8
     ) -> Dict[str, Any]:
         """
-        Tìm kiếm & gợi ý sản phẩm kết hợp:
-        1. Vector đặc trưng thị giác 48 chiều (Trực quan hình ảnh)
+        Tìm kiếm & gợi ý sản phẩm kết hợp tự nhiên:
+        1. Vector đặc trưng thị giác 512 chiều cân bằng 50% Hình thái/Sobel HOG - 50% Màu sắc (giữ tỷ lệ khung hình gốc, khử nền trắng)
         2. Vector nhúng 32 chiều mô hình NCF (embedding_item_mf 16D + embedding_item_mlp 16D)
-        3. Điểm đánh giá (Rating) và Tăng cường ngữ cảnh (Context Boost)
+        3. Khi KHÔNG truyền bộ lọc `sport_type`, xếp hạng trực tiếp toàn bộ kho sản phẩm bằng công thức lai tự nhiên:
+           `0.7 * Sim_visual + 0.3 * Sim_NCF` (bỏ qua ảnh rỗng/nền trắng toàn phần, không tự suy luận ép môn).
         4. Khử trùng lặp qua filter_duplicate_recommendations
         """
         start_time = time.perf_counter()
-        detected_sport = self._detect_sport_hint(filename, sport_type)
+        explicit_sport = sport_type.strip() if (sport_type and sport_type.strip()) else None
 
         # 1. Trích xuất hoặc lấy vector thị giác truy vấn (động 512D/48D)
-        if not self._loaded_from_disk and not self._product_features_cache:
+        disk_mtime = os.path.getmtime(VISUAL_FEATURES_PATH) if os.path.exists(VISUAL_FEATURES_PATH) else 0.0
+        if (not self._loaded_from_disk and not self._product_features_cache) or (disk_mtime > self._features_mtime):
             self.load_visual_features()
 
         query_visual_feat: Optional[np.ndarray] = None
@@ -303,8 +365,8 @@ class VisualSearchService:
         if reference_product_id:
             ref_product = await Product.find_one({"product_id": reference_product_id})
             if ref_product:
-                if not detected_sport:
-                    detected_sport = ref_product.sport_type
+                if not explicit_sport and ref_product.sport_type:
+                    explicit_sport = ref_product.sport_type.strip()
                 query_visual_feat = await self.aget_product_visual_features(ref_product)
             elif reference_product_id in self._product_features_cache:
                 query_visual_feat = self._product_features_cache[reference_product_id]
@@ -331,72 +393,73 @@ class VisualSearchService:
             item_to_index = recommendation_service.mappings.get("item_to_index", {})
             cached_embeds = recommendation_service.cached_item_embeddings
 
-        # 3. Lấy danh sách sản phẩm ứng viên từ MongoDB
+        # 3. Quét TOÀN BỘ kho sản phẩm đang hoạt động trong MongoDB
         exclude_ids = [reference_product_id] if reference_product_id else []
-        base_query = {
+        base_query: Dict[str, Any] = {
+            "is_active": {"$ne": False},
             "is_hidden": {"$ne": True},
             "is_deleted": {"$ne": True}
         }
         if exclude_ids:
             base_query["product_id"] = {"$nin": exclude_ids}
 
-        candidate_products: List[Product] = []
-        if detected_sport:
-            sport_query = dict(base_query)
-            sport_query["sport_type"] = detected_sport
-            candidate_products = await Product.find(sport_query).to_list()
-
-        # Bổ sung sản phẩm nếu danh sách theo môn chưa đủ đa dạng
-        if len(candidate_products) < max(top_k * 3, 24):
-            more_query = dict(base_query)
-            if detected_sport:
-                more_query["sport_type"] = {"$ne": detected_sport}
-            more_items = await Product.find(more_query).sort("-rating", "-reviews_count").limit(36).to_list()
-            candidate_products.extend(more_items)
-
+        candidate_products: List[Product] = await Product.find(base_query).to_list()
         if not candidate_products:
-            candidate_products = await Product.find(base_query).limit(top_k * 4).to_list()
+            return {
+                "products": [],
+                "metadata": {
+                    "feature_dim": self._feature_dim,
+                    "ncf_dim": 32,
+                    "latency_ms": round((time.perf_counter() - start_time) * 1000, 2),
+                    "total_matched": 0,
+                    "sport_type": explicit_sport,
+                },
+            }
 
-        # 4. Xác định vector NCF 32D tham chiếu (Pivot) & sản phẩm hạt nhân (best_product)
+        # 4. Tính điểm Sim_visual thuần túy cho toàn bộ ứng viên & loại bỏ ảnh rỗng/nền trắng toàn phần
+        valid_candidates: List[Tuple[float, Product]] = []
+        vis_sim_by_pid: Dict[str, float] = {}
+
+        for p in candidate_products:
+            p_feat = await self.aget_product_visual_features(p)
+            if self._is_blank_or_white_vector(p_feat):
+                continue
+            raw_vis_sim = float(np.dot(query_visual_feat, p_feat))
+            vis_sim_by_pid[p.product_id] = raw_vis_sim
+            valid_candidates.append((raw_vis_sim, p))
+
+        valid_candidates.sort(key=lambda x: x[0], reverse=True)
+        top3_visual = valid_candidates[:3]
+
+        # 5. Xác định vector NCF 32D tham chiếu (Pivot) từ sản phẩm tham chiếu hoặc khớp thị giác #1 tự nhiên
         ref_ncf_tensor: Optional[torch.Tensor] = None
         if reference_product_id and reference_product_id in item_to_index and cached_embeds is not None:
             ref_idx = item_to_index[reference_product_id]
             if 0 <= ref_idx < cached_embeds.shape[0]:
                 ref_ncf_tensor = cached_embeds[ref_idx]
 
-        # Xác định sản phẩm hạt nhân ban đầu (best_product)
-        best_product: Optional[Product] = ref_product
-        if best_product is None:
-            best_init_sim = -1.0
-            for p in candidate_products:
-                p_feat = await self.aget_product_visual_features(p)
-                v_sim = float(np.dot(query_visual_feat, p_feat))
-                if detected_sport and p.sport_type == detected_sport:
-                    v_sim += 0.20
-                if v_sim > best_init_sim:
-                    best_init_sim = v_sim
-                    best_product = p
-
-            if best_product and best_product.product_id in item_to_index and cached_embeds is not None and ref_ncf_tensor is None:
-                pivot_idx = item_to_index[best_product.product_id]
+        if ref_ncf_tensor is None and valid_candidates and cached_embeds is not None:
+            pivot_product = valid_candidates[0][1]
+            if explicit_sport:
+                exp_lower = explicit_sport.lower()
+                for _, cand_p in valid_candidates:
+                    if (cand_p.sport_type or "").strip().lower() == exp_lower:
+                        pivot_product = cand_p
+                        break
+            if pivot_product.product_id in item_to_index:
+                pivot_idx = item_to_index[pivot_product.product_id]
                 if 0 <= pivot_idx < cached_embeds.shape[0]:
                     ref_ncf_tensor = cached_embeds[pivot_idx]
 
-        # Xác định nhóm ngữ nghĩa và thuộc tính của sản phẩm hạt nhân
-        target_group = self._classify_semantic_group(best_product) if best_product else "khac"
-        target_product_type = (best_product.product_type or "").strip().lower() if best_product else ""
-        target_sport_type = detected_sport.lower() if detected_sport else ((best_product.sport_type or "").strip().lower() if best_product else "")
-
-        # 5. Tính toán điểm tổng hợp (Visual 512D/48D + NCF 32D + Nhóm loại sản phẩm + Context)
+        # 6. Xếp hạng trực tiếp toàn bộ kho sản phẩm theo công thức lai tự nhiên: 0.7 * Sim_visual + 0.3 * Sim_NCF
+        target_sport_lower = explicit_sport.lower() if explicit_sport else ""
         scored_candidates: List[Tuple[float, Product]] = []
-        for p in candidate_products:
-            # Tương đồng hình ảnh thị giác Cosine (do 2 vector đã chuẩn hóa L2 nên dot = cosine)
-            p_visual_feat = await self.aget_product_visual_features(p)
-            raw_vis_sim = float(np.dot(query_visual_feat, p_visual_feat))
-            norm_vis_sim = max(0.0, min(1.0, (raw_vis_sim + 1.0) / 2.0))
+
+        for raw_vis_sim, p in valid_candidates:
+            norm_vis_sim = max(0.0, min(1.0, raw_vis_sim if raw_vis_sim >= 0.0 else (raw_vis_sim + 1.0) * 0.25))
 
             # Tương đồng không gian vector NCF 32D
-            ncf_sim = 0.5
+            ncf_sim = 0.0
             if ref_ncf_tensor is not None and cached_embeds is not None and p.product_id in item_to_index:
                 cand_idx = item_to_index[p.product_id]
                 if 0 <= cand_idx < cached_embeds.shape[0]:
@@ -406,60 +469,31 @@ class VisualSearchService:
                     ).item())
             norm_ncf_sim = max(0.0, min(1.0, (ncf_sim + 1.0) / 2.0))
 
-            # Kết hợp điểm tương đồng thị giác (60%) & NCF (40%)
-            fused_sim = 0.60 * norm_vis_sim + 0.40 * norm_ncf_sim
+            # Công thức lai tự nhiên 70% Thị giác + 30% NCF 32D
+            fused_sim = 0.70 * norm_vis_sim + 0.30 * norm_ncf_sim
 
-            # Kiểm tra cùng nhóm sản phẩm (product_type / category) và môn thể thao (sport_type)
-            p_group = self._classify_semantic_group(p)
-            p_ptype = (p.product_type or "").strip().lower()
+            # Chỉ cộng thưởng bộ môn khi người dùng CHỦ ĐỘNG truyền tham số lọc `sport_type` (hoặc chọn mẫu theo môn)
             p_sport = (p.sport_type or "").strip().lower()
-
-            is_same_type = (
-                (target_group != "khac" and p_group == target_group) or
-                (target_product_type and p_ptype == target_product_type)
-            )
-            is_same_sport = (
-                target_sport_type and p_sport == target_sport_type
-            )
-
-            # Ưu tiên cộng điểm thưởng mạnh theo yêu cầu:
-            # +0.35 cho cùng product_type / category
-            # +0.20 cho cùng sport_type
-            type_boost = 0.35 if is_same_type else 0.0
+            is_same_sport = bool(target_sport_lower and p_sport == target_sport_lower)
             sport_boost = 0.20 if is_same_sport else 0.0
 
-            # Phạt loại trừ nhóm không tương thích (ví dụ tìm giày/vớ mà lọt túi đeo chéo/lều)
-            penalty = 0.0
-            if target_group in ["giay", "vo_phukien", "quan_ao", "vot", "bong"]:
-                if p_group in ["tui_balo", "leu_trai"] and target_group not in ["tui_balo", "leu_trai"]:
-                    penalty = 0.50
-                elif not is_same_type and p_group != "khac":
-                    penalty = 0.25
+            final_score = round(fused_sim + sport_boost, 4)
 
-            # Điểm chất lượng đánh giá
-            rating_score = round((p.rating or 4.5) * 0.04, 3)
-
-            # Tổng điểm xếp hạng
-            final_score = round(fused_sim + type_boost + sport_boost + rating_score - penalty, 4)
-
-            reason = "Tương đồng đặc trưng màu sắc & kiểu dáng kết hợp NCF 32D"
-            if is_same_type and is_same_sport:
-                reason = f"Cùng loại {p.product_type or 'sản phẩm'} & môn {p.sport_type} (Khớp NCF 32D)"
-            elif is_same_type:
-                reason = f"Cùng nhóm {p.product_type or 'sản phẩm'} tương đồng thị giác"
-            elif is_same_sport:
-                reason = f"Cùng bộ môn {p.sport_type} tương đồng màu sắc"
+            if is_same_sport:
+                reason = f"Tương đồng hình thái & màu sắc cùng bộ môn {p.sport_type} (Visual 512D + NCF 32D)"
+            else:
+                reason = "Tương đồng hình thái, biên cạnh Sobel & màu sắc kết hợp NCF 32D"
 
             p.ai_explanation = {
                 "strategy": "visual_ncf_fusion",
                 "cosine_score": round(fused_sim, 3),
                 "ncf_score": round(norm_ncf_sim, 3),
-                "visual_score": round(0.60 * norm_vis_sim, 3),
-                "context_boost": round(type_boost + sport_boost, 3),
-                "rating_score": rating_score,
+                "visual_score": round(norm_vis_sim, 3),
+                "context_boost": round(sport_boost, 3),
+                "rating_score": 0.0,
                 "final_score": final_score,
                 "match_percent": 96,
-                "is_cross_sport_discovery": bool(target_sport_type and not is_same_sport),
+                "is_cross_sport_discovery": bool(target_sport_lower and not is_same_sport),
                 "reason": reason
             }
             scored_candidates.append((final_score, p))
@@ -468,11 +502,10 @@ class VisualSearchService:
         scored_candidates.sort(key=lambda x: x[0], reverse=True)
         sorted_products = [item[1] for item in scored_candidates]
 
-        # 6. Lọc khử trùng lặp qua filter_duplicate_recommendations
+        # 7. Lọc khử trùng lặp qua filter_duplicate_recommendations (Invariant bắt buộc)
         final_products = filter_duplicate_recommendations(sorted_products, max_count=top_k)
 
-        # 7. Chuẩn hóa điểm phần trăm tương đồng phân hóa giảm dần tự nhiên theo thứ hạng và khoảng cách thực tế
-        # Ví dụ: 96%, 92%, 89%, 86%, 83%... Tuyệt đối không để nhiều sản phẩm liên tiếp trùng nhau ở mức 96%
+        # 8. Chuẩn hóa điểm phần trăm tương đồng phân hóa giảm dần tự nhiên theo thứ hạng và khoảng cách thực tế
         base_top = 96
         prev_pct = base_top + 1
         top_final_score = final_products[0].ai_explanation["final_score"] if final_products else 1.0
@@ -483,7 +516,6 @@ class VisualSearchService:
             else:
                 curr_score = p.ai_explanation.get("final_score", 0.0)
                 score_gap = max(0.0, top_final_score - curr_score)
-                # Giảm bậc 3-4% theo thứ hạng kết hợp khoảng cách điểm số thực tế
                 step = 3 + int(round(score_gap * 4.0))
                 pct = min(prev_pct - 1, max(72, prev_pct - step))
             prev_pct = pct
@@ -493,7 +525,7 @@ class VisualSearchService:
         latency_ms = round((time.perf_counter() - start_time) * 1000, 2)
         logger.info(
             f"[VisualSearch] Hoàn tất: {len(final_products)} sản phẩm | "
-            f"Sport: {detected_sport or 'Tất cả'} | Độ trễ: {latency_ms}ms"
+            f"Sport Filter: {explicit_sport or 'Không lọc (Tự nhiên 0.7V + 0.3NCF)'} | Độ trễ: {latency_ms}ms"
         )
 
         return {
@@ -503,9 +535,35 @@ class VisualSearchService:
                 "ncf_dim": 32,
                 "latency_ms": latency_ms,
                 "total_matched": len(final_products),
-                "sport_type": detected_sport
+                "sport_type": explicit_sport,
+                "top3_visual_matches": [
+                    {
+                        "product_id": prod.product_id,
+                        "name": prod.name,
+                        "sport_type": prod.sport_type,
+                        "sim_visual": round(sim_val, 4),
+                    }
+                    for sim_val, prod in top3_visual
+                ],
             }
         }
+
+    async def search_by_image(
+        self,
+        image_base64: Optional[str] = None,
+        reference_product_id: Optional[str] = None,
+        sport_type: Optional[str] = None,
+        filename: Optional[str] = None,
+        top_k: int = 8
+    ) -> Dict[str, Any]:
+        """Alias cho search_by_visual_features phục vụ các caller gọi theo tên search_by_image."""
+        return await self.search_by_visual_features(
+            image_base64=image_base64,
+            reference_product_id=reference_product_id,
+            sport_type=sport_type,
+            filename=filename,
+            top_k=top_k,
+        )
 
 
 visual_search_service = VisualSearchService()

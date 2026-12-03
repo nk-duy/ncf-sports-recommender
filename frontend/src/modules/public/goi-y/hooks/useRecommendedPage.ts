@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore }
 import { notifications } from "@mantine/notifications";
 import { useAuthStore } from "@/shared/store/authStore";
 import { useWishlistStore } from "@/shared/store/wishlistStore";
+import { useLanguage } from "@/shared/context/LanguageContext";
 import { resolveApiBaseUrl } from "@/shared/lib/apiUrl";
 import type { QuickAddProduct } from "@/shared/components/QuickAddToCartModal";
 import type { LatentRadarAxis, RecProduct } from "../types";
@@ -35,6 +36,7 @@ function deduplicateRecommendations(data: RecProduct[]): RecProduct[] {
 export function useRecommendedPage() {
   const { user, token, isAuthenticated } = useAuthStore();
   const { toggleItem, isWishlisted } = useWishlistStore();
+  const { t } = useLanguage();
 
   const [products, setProducts] = useState<RecProduct[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
@@ -247,7 +249,7 @@ export function useRecommendedPage() {
     });
 
     notifications.show({
-      message: added ? "Đã lưu vào danh sách yêu thích" : "Đã xóa khỏi yêu thích",
+      message: added ? t("catalog.wishlist_added") : t("catalog.wishlist_removed"),
       color: added ? "red" : "gray",
       autoClose: 2000,
     });

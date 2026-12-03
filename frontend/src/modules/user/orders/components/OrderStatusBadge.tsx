@@ -21,7 +21,7 @@ export default function OrderStatusBadge({ status }: OrderStatusBadgeProps) {
       return (
         <div className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">
           <span className="w-1.5 h-1.5 rounded-full bg-indigo-500 mr-1.5"></span>
-          Đang vận chuyển
+          Đang giao
         </div>
       );
     case "delivered":

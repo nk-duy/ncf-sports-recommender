@@ -2,6 +2,7 @@
 
 import React from 'react';
 import { Eye, EyeOff, Trash2, Tag, X, CheckSquare, RefreshCcw } from 'lucide-react';
+import type { ProductTabType } from '../types';
 
 interface BulkActionsBarProps {
   selectedCount: number;
@@ -14,7 +15,7 @@ interface BulkActionsBarProps {
   onBulkSoftDelete: () => void;
   onBulkRestore?: () => void;
   onBulkDiscount: () => void;
-  activeTab: 'all' | 'promo' | 'hidden' | 'trash';
+  activeTab: ProductTabType;
   isProcessing?: boolean;
 }
 

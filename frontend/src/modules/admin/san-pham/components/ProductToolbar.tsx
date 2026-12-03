@@ -1,11 +1,12 @@
 'use client';
 import React from 'react';
 import { Plus, Search, RefreshCcw, Download } from 'lucide-react';
+import type { ProductTabCounts, ProductTabType } from '../types';
 
 interface ProductToolbarProps {
-  activeTab: 'all' | 'promo' | 'hidden' | 'trash';
-  setActiveTab: (tab: 'all' | 'promo' | 'hidden' | 'trash') => void;
-  counts: { all: number; promo: number; hidden: number; trash: number; low_stock?: number };
+  activeTab: ProductTabType;
+  setActiveTab: (tab: ProductTabType) => void;
+  counts: ProductTabCounts;
   searchQuery: string;
   setSearchQuery: (query: string) => void;
   selectedCategory: string;
@@ -41,7 +42,7 @@ export default function ProductToolbar({
 }: ProductToolbarProps) {
   const isFiltering = !!(selectedCategory || selectedBrand || selectedStockStatus || searchQuery);
 
-  const switchTab = (tab: 'all' | 'promo' | 'hidden' | 'trash') => {
+  const switchTab = (tab: ProductTabType) => {
     setActiveTab(tab);
     handleResetFilters();
   };
@@ -104,6 +105,19 @@ export default function ProductToolbar({
             Đang giảm giá
             <span className={`px-2 py-0.5 rounded-full text-xs font-bold ${activeTab === 'promo' ? 'bg-amber-500 text-white' : 'bg-gray-100 text-gray-600'}`}>
               {counts.promo}
+            </span>
+          </button>
+
+          <button
+            onClick={() => switchTab('discontinued')}
+            className={`px-3.5 py-1.5 rounded-lg text-sm font-semibold transition-all whitespace-nowrap flex items-center gap-2 ${activeTab === 'discontinued'
+                ? 'bg-slate-200/80 text-slate-800 ring-1 ring-slate-500/30'
+                : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
+              }`}
+          >
+            Ngừng kinh doanh
+            <span className={`px-2 py-0.5 rounded-full text-xs font-bold ${activeTab === 'discontinued' ? 'bg-slate-700 text-white' : 'bg-gray-100 text-gray-600'}`}>
+              {counts.discontinued}
             </span>
           </button>
 

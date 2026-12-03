@@ -31,28 +31,33 @@ export default function AddressBookSection({
       id="address-section"
       className="p-4 bg-gray-50/70 rounded-xl border border-gray-200 space-y-3.5"
     >
-      <div className="flex items-center justify-between pb-2 border-b border-gray-200/60">
-        <div className="flex items-center gap-2 text-sm font-bold text-gray-900">
-          <MapPin size={17} className="text-blue-600" />
-          <span>Địa chỉ nhận hàng mặc định</span>
+      <div className="pb-2.5 border-b border-gray-200/60 space-y-1">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-sm font-bold text-gray-900">
+            <MapPin size={17} className="text-blue-600 shrink-0" />
+            <span>Địa chỉ nhận hàng mặc định</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setIsManualLocation(!isManualLocation)}
+            className="text-xs text-blue-600 hover:text-blue-800 font-semibold flex items-center gap-1 hover:underline cursor-pointer shrink-0"
+          >
+            {isManualLocation ? (
+              <>
+                <ListFilter size={13} />
+                <span>Chọn danh sách Tỉnh/Phường</span>
+              </>
+            ) : (
+              <>
+                <Edit3 size={13} />
+                <span>Nhập thủ công</span>
+              </>
+            )}
+          </button>
         </div>
-        <button
-          type="button"
-          onClick={() => setIsManualLocation(!isManualLocation)}
-          className="text-xs text-blue-600 hover:text-blue-800 font-semibold flex items-center gap-1 hover:underline cursor-pointer"
-        >
-          {isManualLocation ? (
-            <>
-              <ListFilter size={13} />
-              <span>Chọn danh sách Tỉnh/Phường</span>
-            </>
-          ) : (
-            <>
-              <Edit3 size={13} />
-              <span>Nhập thủ công</span>
-            </>
-          )}
-        </button>
+        <p className="text-xs text-gray-500">
+          Địa chỉ nhận hàng mặc định bên dưới sẽ được tự động điền khi bạn tiến hành thanh toán đơn hàng.
+        </p>
       </div>
 
       {/* Tỉnh/Thành phố & Phường/Xã */}

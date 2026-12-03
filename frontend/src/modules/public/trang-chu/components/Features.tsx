@@ -1,35 +1,40 @@
+'use client';
+
 import React from "react";
 import { Truck, RefreshCcw, ShieldCheck, Headset } from "lucide-react";
+import { useLanguage } from "@/shared/context/LanguageContext";
 
 export default function Features() {
+  const { t } = useLanguage();
+
   const features = [
     {
       icon: <Truck size={24} />,
-      title: "Miễn phí giao hàng",
-      desc: "Đơn hàng từ 500.000đ",
+      title: t("features.free_shipping_title", "Miễn phí giao hàng"),
+      desc: t("features.free_shipping_desc", "Đơn hàng từ 500.000đ"),
       colorClass: "text-blue-600",
-      bgClass: "bg-blue-50"
+      bgClass: "bg-blue-50",
     },
     {
       icon: <RefreshCcw size={24} />,
-      title: "Đổi trả 30 ngày",
-      desc: "Thủ tục nhanh gọn, tiện lợi",
+      title: t("features.return_title", "Đổi trả 30 ngày"),
+      desc: t("features.return_desc", "Thủ tục nhanh gọn, tiện lợi"),
       colorClass: "text-green-700",
-      bgClass: "bg-green-50"
+      bgClass: "bg-green-50",
     },
     {
       icon: <ShieldCheck size={24} />,
-      title: "100% Chính hãng",
-      desc: "Cam kết bồi thường 200%",
+      title: t("features.authentic_title", "100% Chính hãng"),
+      desc: t("features.authentic_desc", "Cam kết bồi thường 200%"),
       colorClass: "text-blue-600",
-      bgClass: "bg-blue-50"
+      bgClass: "bg-blue-50",
     },
     {
       icon: <Headset size={24} />,
-      title: "Hotline 24/7",
-      desc: "Tư vấn tận tình 1900 6868",
+      title: t("features.hotline_title", "Hotline 24/7"),
+      desc: t("features.hotline_desc", "Tư vấn tận tình 1900 6868"),
       colorClass: "text-slate-700",
-      bgClass: "bg-slate-100"
+      bgClass: "bg-slate-100",
     },
   ];
 

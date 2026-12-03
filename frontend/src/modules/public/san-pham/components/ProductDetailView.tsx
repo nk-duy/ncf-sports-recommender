@@ -59,7 +59,10 @@ export default function ProductDetailView({ id }: ProductDetailViewProps) {
   }, [id]);
 
   useEffect(() => {
-    void loadProduct();
+    const timer = setTimeout(() => {
+      void loadProduct();
+    }, 0);
+    return () => clearTimeout(timer);
   }, [loadProduct]);
 
   useEffect(() => {
@@ -140,6 +143,15 @@ export default function ProductDetailView({ id }: ProductDetailViewProps) {
 
       <div className="max-w-6xl mx-auto px-3 sm:px-4 pt-2.5 pb-2">
         <Breadcrumb items={breadcrumbItems} />
+
+        {product.is_active === false && (
+          <div className="mt-2 px-4 py-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-sm font-medium flex items-center justify-between gap-3 flex-wrap">
+            <span>Sản phẩm này hiện đã ngừng kinh doanh. Bạn vẫn có thể xem lại thông tin chi tiết cho các đơn hàng trước đây.</span>
+            <Link href="/san-pham" className="text-xs font-bold text-blue-700 hover:underline whitespace-nowrap">
+              Xem sản phẩm tương tự →
+            </Link>
+          </div>
+        )}
 
         <div className="bg-white rounded-2xl shadow-sm overflow-hidden mt-1.5 border border-slate-100 p-3.5 sm:p-5 lg:p-6">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">

@@ -85,10 +85,6 @@ export function useCustomersManager() {
     async (searchOverride?: string, pageOverride?: number) => {
       try {
         setLoading(true);
-        const token =
-          localStorage.getItem("kady_admin_token") ||
-          localStorage.getItem("admin_token") ||
-          localStorage.getItem("token");
         const queryPage = pageOverride ?? page;
         const querySearch = searchOverride !== undefined ? searchOverride : appliedSearch;
 
@@ -158,7 +154,10 @@ export function useCustomersManager() {
   );
 
   useEffect(() => {
-    fetchCustomers();
+    const timer = setTimeout(() => {
+      void fetchCustomers();
+    }, 0);
+    return () => clearTimeout(timer);
   }, [fetchCustomers]);
 
   // Fetch recent orders whenever activeCustomerId changes

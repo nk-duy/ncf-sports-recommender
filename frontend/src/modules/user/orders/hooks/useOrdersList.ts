@@ -265,7 +265,7 @@ export function useOrdersList() {
           },
         });
         if (myRes.ok) {
-          const myReviews: any[] = await myRes.json();
+          const myReviews: SubmittedReviewData[] = await myRes.json();
           const cleanOrderId = order._id.replace("#", "").trim();
           const matched = myReviews.find(
             (r) =>

@@ -3,6 +3,7 @@
 import React from "react";
 import Link from "next/link";
 import { Flame, Heart } from "lucide-react";
+import { useLanguage } from "@/shared/context/LanguageContext";
 import { HOME_FALLBACK_SPORT_IMG, type FlashSaleProduct } from "../types";
 
 interface FlashSaleCardProps {
@@ -21,6 +22,7 @@ export default function FlashSaleCard({
   wishlisted,
   onToggleWishlist,
 }: FlashSaleCardProps) {
+  const { t, translateSport } = useLanguage();
   const pid = product.product_id;
   const discount = product.discount_percent || 0;
   const salePrice = discount > 0 ? product.price * (1 - discount / 100) : product.price;
@@ -55,7 +57,7 @@ export default function FlashSaleCard({
         {mounted && (
           <button
             onClick={(e) => onToggleWishlist(e, product)}
-            aria-label="Thêm vào yêu thích"
+            aria-label={wishlisted ? t("catalog.wishlist_remove_aria") : t("catalog.wishlist_add_aria")}
             className={`absolute top-2 right-2 z-10 w-7 h-7 rounded-full flex items-center justify-center transition-all shadow-md ${
               wishlisted
                 ? "bg-red-500 text-white scale-110"
@@ -70,7 +72,7 @@ export default function FlashSaleCard({
       <div className="p-3.5 flex-1 flex flex-col justify-between">
         <div>
           <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1 truncate block">
-            {product.sport_type || "Thể Thao"}
+            {product.sport_type ? translateSport(product.sport_type) : t("rec.card.default_sport")}
           </span>
 
           <Link
@@ -97,9 +99,9 @@ export default function FlashSaleCard({
             <div className="flex items-center justify-between text-[10px] font-bold">
               <span className="text-slate-600 flex items-center gap-0.5 tabular-nums">
                 <Flame className="w-2.5 h-2.5 text-red-500 fill-red-500" />
-                Đã bán {sold}
+                {t("home.flash.sold")} {sold}
               </span>
-              {soldPercent >= 70 && <span className="text-red-600 font-black">SẮP HẾT</span>}
+              {soldPercent >= 70 && <span className="text-red-600 font-black">{t("home.flash.selling_fast")}</span>}
             </div>
             <div className="w-full bg-slate-100 rounded-full h-1.5 overflow-hidden">
               <div

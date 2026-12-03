@@ -1,8 +1,13 @@
+'use client';
+
 import Link from 'next/link';
 import { ShoppingBag, MessageCircle, Compass } from 'lucide-react';
+import { useLanguage } from '@/shared/context/LanguageContext';
 import { SYSTEM_METRICS } from '../data/aboutUsData';
 
 export default function AboutHeroAndMetrics() {
+  const { t } = useLanguage();
+
   return (
     <>
       <section className="relative bg-gradient-to-b from-slate-950 via-slate-900 to-slate-950 text-white py-16 lg:py-24 overflow-hidden border-b border-slate-800">
@@ -11,15 +16,15 @@ export default function AboutHeroAndMetrics() {
         <div className="w-full mx-auto px-4 sm:px-8 lg:px-12 xl:px-16 relative z-10">
           <div className="max-w-3xl space-y-6">
             <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-blue-500/15 text-blue-300 text-xs font-bold border border-blue-400/25 tracking-wide shadow-xs">
-              THƯƠNG HIỆU ĐỒ THỂ THAO KADY SPORTS
+              {t('about.hero.badge')}
             </div>
 
             <h1 className="text-3xl sm:text-4xl lg:text-5xl font-black text-white tracking-tight leading-tight text-balance">
-              Đồng hành cùng đam mê thể thao &amp; Trải nghiệm mua sắm chuẩn xác
+              {t('about.hero.title')}
             </h1>
 
             <p className="text-base sm:text-lg text-slate-300 leading-relaxed text-pretty max-w-2xl">
-              KADY Sports mang đến nguồn trang thiết bị, giày dép và trang phục thể thao chính hãng tuyển chọn, giúp bạn nhanh chóng tìm thấy sản phẩm vừa vặn và tối ưu nhất cho từng buổi tập luyện.
+              {t('about.hero.desc')}
             </p>
 
             <div className="pt-2 flex flex-wrap items-center gap-3.5">
@@ -28,14 +33,14 @@ export default function AboutHeroAndMetrics() {
                 className="inline-flex items-center gap-2 bg-blue-600 hover:bg-blue-500 text-white font-bold text-sm px-6 py-3.5 rounded-xl shadow-md hover:shadow-lg transition-all duration-200 cursor-pointer"
               >
                 <ShoppingBag size={18} />
-                Khám phá 633+ sản phẩm
+                {t('about.hero.cta_products')}
               </Link>
               <Link
                 href="/goi-y"
                 className="inline-flex items-center gap-2 bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white font-semibold text-sm px-5 py-3.5 rounded-xl border border-slate-700 transition-all duration-200 cursor-pointer"
               >
                 <Compass size={18} className="text-blue-400" />
-                Khám phá gợi ý riêng
+                {t('about.hero.cta_recs')}
               </Link>
               <a
                 href="https://zalo.me/0988888888"
@@ -44,7 +49,7 @@ export default function AboutHeroAndMetrics() {
                 className="inline-flex items-center gap-2 bg-white/5 hover:bg-white/10 text-white font-semibold text-sm px-5 py-3.5 rounded-xl border border-white/15 transition-all duration-200"
               >
                 <MessageCircle size={18} className="text-blue-400" />
-                Tư vấn chọn size
+                {t('about.hero.cta_size')}
               </a>
             </div>
           </div>
@@ -55,23 +60,25 @@ export default function AboutHeroAndMetrics() {
         <div className="bg-white rounded-2xl shadow-xl shadow-slate-900/5 border border-slate-200/80 p-6 sm:p-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
           {SYSTEM_METRICS.map((metric, idx) => (
             <div
-              key={metric.label}
+              key={metric.id}
               className={`flex flex-col justify-between ${
                 idx !== 0 ? 'sm:border-l sm:border-slate-100 sm:pl-6' : ''
               }`}
             >
               <div>
                 <span className="inline-block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">
-                  {metric.badge}
+                  {t(metric.badgeKey, metric.badge)}
                 </span>
                 <div className={`text-2xl sm:text-3xl font-black tabular-nums tracking-tight ${metric.color}`}>
-                  {metric.value}
+                  {t(metric.valueKey, metric.value)}
                 </div>
               </div>
               <div className="mt-2">
-                <div className="text-sm font-bold text-slate-800 text-balance">{metric.label}</div>
+                <div className="text-sm font-bold text-slate-800 text-balance">
+                  {t(metric.labelKey, metric.label)}
+                </div>
                 <div className="text-xs text-slate-500 mt-0.5 text-pretty leading-relaxed">
-                  {metric.sub}
+                  {t(metric.subKey, metric.sub)}
                 </div>
               </div>
             </div>

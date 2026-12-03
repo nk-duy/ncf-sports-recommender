@@ -338,8 +338,9 @@ export function useProductManager() {
     () => ({
       all: products.filter((p) => !p.is_deleted && !p.is_hidden).length,
       promo: products.filter(
-        (p) => !p.is_deleted && !p.is_hidden && (p.discount_percent || 0) > 0
+        (p) => !p.is_deleted && !p.is_hidden && p.is_active !== false && (p.discount_percent || 0) > 0
       ).length,
+      discontinued: products.filter((p) => !p.is_deleted && p.is_active === false).length,
       hidden: products.filter((p) => !p.is_deleted && p.is_hidden).length,
       trash: products.filter((p) => p.is_deleted).length,
       low_stock: products.filter(

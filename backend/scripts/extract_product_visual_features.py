@@ -158,13 +158,25 @@ def extract_single_sync(
                 existing_url_cache[img_url] = vec_list
                 return pid, vec_list
 
-        if net_online and http_client is not None and (img_url.startswith("http://") or img_url.startswith("https://")):
-            resp = http_client.get(img_url, timeout=4.0, follow_redirects=True)
-            if resp.status_code == 200 and resp.content:
-                feat_vec = encode_image_input(resp.content)
-                vec_list = [round(float(x), 5) for x in feat_vec]
-                existing_url_cache[img_url] = vec_list
-                return pid, vec_list
+        if net_online and (img_url.startswith("http://") or img_url.startswith("https://")):
+            import httpx
+            headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}
+            for attempt in range(3):
+                try:
+                    if http_client is not None:
+                        resp = http_client.get(img_url, timeout=10.0, follow_redirects=True)
+                    else:
+                        with httpx.Client(headers=headers, verify=False, timeout=10.0) as local_client:
+                            resp = local_client.get(img_url, follow_redirects=True)
+                    if resp.status_code == 200 and resp.content:
+                        feat_vec = encode_image_input(resp.content)
+                        vec_list = [round(float(x), 5) for x in feat_vec]
+                        existing_url_cache[img_url] = vec_list
+                        return pid, vec_list
+                except Exception:
+                    if attempt < 2:
+                        time.sleep(0.35 * (attempt + 1))
+                    continue
     except Exception:
         pass
 
@@ -196,17 +208,24 @@ def main() -> None:
     pixel_extracted_count = 0
 
     if net_online:
+        import threading
         import httpx
 
         headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}
-        with httpx.Client(headers=headers, verify=False) as client:
-            with ThreadPoolExecutor(max_workers=16) as pool:
-                results = list(
-                    pool.map(
-                        lambda p: extract_single_sync(p, url_cache, True, client),
-                        products,
-                    )
+        tls = threading.local()
+
+        def _worker(p: Any) -> Tuple[str, Optional[List[float]]]:
+            if not hasattr(tls, "client"):
+                tls.client = httpx.Client(
+                    headers=headers,
+                    verify=False,
+                    timeout=10.0,
+                    limits=httpx.Limits(max_connections=4, max_keepalive_connections=2),
                 )
+            return extract_single_sync(p, url_cache, True, tls.client)
+
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            results = list(pool.map(_worker, products))
     else:
         results = [extract_single_sync(p, url_cache, False, None) for p in products]
 

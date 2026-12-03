@@ -6,6 +6,8 @@ import { Loader2 } from 'lucide-react';
 import { useSearchParams, useRouter, usePathname } from 'next/navigation';
 import Pagination from '@/shared/components/Pagination';
 import { resolveApiBaseUrl } from '@/shared/lib/apiUrl';
+import { useLanguage } from '@/shared/context/LanguageContext';
+import { translateCommaList } from '@/shared/lib/catalogI18n';
 
 interface DynamicProductListProps {
   initialCategory?: string;
@@ -16,6 +18,8 @@ interface CatalogProductItem {
   name: string;
   price: number;
   discount_percent?: number;
+  rating?: number;
+  reviews_count?: number;
   category?: string[];
   image_url: string;
 }
@@ -24,6 +28,7 @@ export default function DynamicProductList({ initialCategory }: DynamicProductLi
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const { language, t, translateSport, translateProductType, translateCategory } = useLanguage();
 
   const search = searchParams.get('search');
   const category = searchParams.get('category') || initialCategory;
@@ -97,10 +102,10 @@ export default function DynamicProductList({ initialCategory }: DynamicProductLi
   if (products.length === 0) {
     return (
       <div className="w-full flex flex-col items-center justify-center py-20 bg-white rounded-2xl border border-gray-100">
-        <span className="text-gray-400 mb-2">Không tìm thấy sản phẩm nào</span>
-        {(search || category || brand || minPrice || maxPrice || sizes || colors || gender) && (
+        <span className="text-gray-400 mb-2">{t('catalog.empty_title', 'Không tìm thấy sản phẩm nào')}</span>
+        {(search || category || sport_type || product_type || brand || minPrice || maxPrice || sizes || colors || gender) && (
           <span className="text-sm text-gray-500">
-            Hãy thử thay đổi từ khóa hoặc bộ lọc
+            {t('catalog.empty_subtitle', 'Hãy thử thay đổi từ khóa hoặc bộ lọc')}
           </span>
         )}
       </div>
@@ -110,15 +115,50 @@ export default function DynamicProductList({ initialCategory }: DynamicProductLi
   const startIdx = (currentPage - 1) * ITEMS_PER_PAGE + 1;
   const endIdx = Math.min(currentPage * ITEMS_PER_PAGE, totalCount);
 
+  const mappedSport = sport_type ? translateCommaList(sport_type, translateSport) : '';
+  const mappedProductType = product_type ? translateCommaList(product_type, translateProductType) : '';
+  const mappedCategory = category ? translateCommaList(category, translateCategory) : '';
+
   return (
     <div className="w-full max-w-full overflow-x-hidden">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between bg-white rounded-2xl border border-gray-100 p-4 shadow-sm mb-6 gap-4">
         <div className="text-sm text-gray-600">
-          Hiển thị <span className="font-bold text-gray-900">{startIdx} - {endIdx}</span> trên tổng số <span className="font-bold text-blue-600">{totalCount}</span> sản phẩm
-          {search && <span> cho từ khóa &quot;<span className="font-bold text-blue-600">{search}</span>&quot;</span>}
-          {sport_type && !search && <span> môn &quot;<span className="font-bold text-blue-600">{sport_type.split(',').join(', ')}</span>&quot;</span>}
-          {product_type && !search && <span> loại &quot;<span className="font-bold text-blue-600">{product_type.split(',').join(', ')}</span>&quot;</span>}
-          {category && !search && <span> trong danh mục &quot;<span className="font-bold text-blue-600">{category}</span>&quot;</span>}
+          {language === 'en' ? (
+            <>
+              Showing <span className="font-bold text-gray-900">{startIdx} - {endIdx}</span> of{' '}
+              <span className="font-bold text-blue-600">{totalCount}</span>{' '}
+              {totalCount === 1 ? 'product' : 'products'}
+              {search && (
+                <span> for &quot;<span className="font-bold text-blue-600">{search}</span>&quot;</span>
+              )}
+              {sport_type && !search && (
+                <span> in &quot;<span className="font-bold text-blue-600">{mappedSport}</span>&quot;</span>
+              )}
+              {product_type && !search && (
+                <span> ({mappedProductType})</span>
+              )}
+              {category && !search && (
+                <span> under &quot;<span className="font-bold text-blue-600">{mappedCategory}</span>&quot;</span>
+              )}
+            </>
+          ) : (
+            <>
+              Hiển thị <span className="font-bold text-gray-900">{startIdx} - {endIdx}</span> trên tổng số{' '}
+              <span className="font-bold text-blue-600">{totalCount}</span> sản phẩm
+              {search && (
+                <span> cho từ khóa &quot;<span className="font-bold text-blue-600">{search}</span>&quot;</span>
+              )}
+              {sport_type && !search && (
+                <span> môn &quot;<span className="font-bold text-blue-600">{mappedSport}</span>&quot;</span>
+              )}
+              {product_type && !search && (
+                <span> loại &quot;<span className="font-bold text-blue-600">{mappedProductType}</span>&quot;</span>
+              )}
+              {category && !search && (
+                <span> trong danh mục &quot;<span className="font-bold text-blue-600">{mappedCategory}</span>&quot;</span>
+              )}
+            </>
+          )}
         </div>
       </div>
 
@@ -126,7 +166,10 @@ export default function DynamicProductList({ initialCategory }: DynamicProductLi
         {products.map((p, idx) => {
           const discountPct = p.discount_percent || 0;
           const discountedPrice = discountPct > 0 ? p.price * (1 - discountPct / 100) : p.price;
-          const displayCategory = p.category && p.category.length > 0 ? p.category[p.category.length - 1] : 'SẢN PHẨM THỂ THAO';
+          const displayCategory =
+            p.category && p.category.length > 0
+              ? p.category[p.category.length - 1]
+              : t('catalog.default_category', 'SẢN PHẨM THỂ THAO');
 
           return (
             <ProductCard
@@ -140,6 +183,8 @@ export default function DynamicProductList({ initialCategory }: DynamicProductLi
                 discountLabel: discountPct > 0 ? `-${discountPct}%` : undefined,
                 category: displayCategory,
                 discountPercent: discountPct > 0 ? discountPct : undefined,
+                rating: p.rating ?? 0,
+                reviews_count: p.reviews_count ?? 0,
               }}
             />
           );

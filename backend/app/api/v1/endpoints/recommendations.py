@@ -1,6 +1,7 @@
 import logging
-from typing import List, Optional, Dict, Any
-from fastapi import APIRouter, Depends, Query, Body, Request, HTTPException
+from typing import Any, Dict, List, Optional
+
+from fastapi import APIRouter, Body, Depends, Query, Request
 
 from app.models.user import User
 from app.schemas.product import ProductResponse

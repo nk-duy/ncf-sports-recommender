@@ -1,118 +1,182 @@
 'use client';
 
-import { ArrowUpRight, DollarSign, Package, ShoppingCart, TrendingUp, Users } from 'lucide-react';
-import type { DashboardStats } from '../types';
+import Link from 'next/link';
+import {
+  AlertTriangle,
+  ArrowDownRight,
+  ArrowUpRight,
+  Banknote,
+  Clock,
+  ShoppingBag,
+  TrendingUp,
+} from 'lucide-react';
+import type { DashboardKpis, DateRangeKey } from '../types';
 
 interface MetricCardsProps {
-  stats: DashboardStats;
+  kpis: DashboardKpis;
+  dateRange: DateRangeKey;
   formatPrice: (price: number) => string;
 }
 
-export default function MetricCards({ stats, formatPrice }: MetricCardsProps) {
+export default function MetricCards({ kpis, dateRange, formatPrice }: MetricCardsProps) {
+  const hasGrowth = kpis.revenue_growth_percent !== null && dateRange !== 'all';
+  const isPositiveGrowth = (kpis.revenue_growth_percent ?? 0) >= 0;
+  const isHighCancel = kpis.cancel_rate_percent >= 15;
+  const hasStockAlert = kpis.low_stock_count > 0;
+
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
-      {/* Doanh thu */}
-      <div className="bg-white p-5 rounded-2xl shadow-xs border border-slate-200/80 flex flex-col justify-between hover:shadow-sm hover:border-blue-200 transition-all h-full">
-        <div className="flex items-center justify-between">
+    <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+      {/* 1. Tổng doanh thu */}
+      <div className="bg-white p-5 rounded-2xl shadow-xs border border-slate-200/80 flex flex-col justify-between hover:shadow-sm hover:border-blue-200 transition-all">
+        <div className="flex items-center justify-between gap-2">
           <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-            Doanh thu
+            Tổng doanh thu
           </span>
           <div className="size-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
-            <DollarSign size={20} />
+            <Banknote size={20} />
           </div>
         </div>
-        <div className="mt-2">
-          <p className="text-xl lg:text-2xl font-bold text-slate-900 tabular-nums tracking-tight font-sans">
-            {formatPrice(stats.revenue)}
+
+        <div className="mt-3">
+          <p className="text-2xl font-bold text-slate-900 tabular-nums tracking-tight">
+            {formatPrice(kpis.total_revenue)}
           </p>
-          <div className="flex items-center gap-1.5 mt-1 text-xs">
-            <span className="text-emerald-600 font-bold flex items-center tabular-nums">
-              <ArrowUpRight size={14} /> +15.2%
-            </span>
-            <span className="text-slate-400">so với kỳ trước</span>
+          <div className="flex items-center justify-between gap-2 mt-2 text-xs">
+            {hasGrowth ? (
+              <span
+                className={`inline-flex items-center gap-0.5 font-bold tabular-nums ${
+                  isPositiveGrowth ? 'text-emerald-600' : 'text-rose-600'
+                }`}
+              >
+                {isPositiveGrowth ? <ArrowUpRight size={14} /> : <ArrowDownRight size={14} />}
+                {isPositiveGrowth ? '+' : ''}
+                {kpis.revenue_growth_percent}%
+                <span className="font-normal text-slate-400 ml-1">so với kỳ trước</span>
+              </span>
+            ) : (
+              <span className="text-slate-500 tabular-nums">
+                Đơn TB (AOV):{' '}
+                <strong className="text-slate-700">{formatPrice(kpis.aov)}</strong>
+              </span>
+            )}
           </div>
         </div>
       </div>
 
-      {/* Đơn hàng */}
-      <div className="bg-white p-5 rounded-2xl shadow-xs border border-slate-200/80 flex flex-col justify-between hover:shadow-sm hover:border-emerald-200 transition-all h-full">
-        <div className="flex items-center justify-between">
+      {/* 2. Tổng lợi nhuận gộp */}
+      <div className="bg-white p-5 rounded-2xl shadow-xs border border-slate-200/80 flex flex-col justify-between hover:shadow-sm hover:border-emerald-200 transition-all">
+        <div className="flex items-center justify-between gap-2">
           <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-            Đơn hàng
+            Tổng lợi nhuận gộp
           </span>
           <div className="size-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
-            <ShoppingCart size={20} />
-          </div>
-        </div>
-        <div className="mt-2">
-          <p className="text-xl lg:text-2xl font-bold text-slate-900 tabular-nums tracking-tight font-sans">
-            {stats.totalOrders.toLocaleString('vi-VN')}
-          </p>
-          <div className="flex items-center gap-1.5 mt-1 text-xs">
-            <span className="text-emerald-600 font-bold flex items-center tabular-nums">
-              <ArrowUpRight size={14} /> +8.4%
-            </span>
-            <span className="text-slate-400">hoàn tất</span>
-          </div>
-        </div>
-      </div>
-
-      {/* Giá trị đơn TB (AOV) */}
-      <div className="bg-white p-5 rounded-2xl shadow-xs border border-slate-200/80 flex flex-col justify-between hover:shadow-sm hover:border-indigo-200 transition-all h-full">
-        <div className="flex items-center justify-between">
-          <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-            Đơn trung bình (AOV)
-          </span>
-          <div className="size-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
             <TrendingUp size={20} />
           </div>
         </div>
-        <div className="mt-2">
-          <p className="text-xl lg:text-2xl font-bold text-slate-900 tabular-nums tracking-tight font-sans">
-            {formatPrice(stats.aov)}
+
+        <div className="mt-3">
+          <p
+            className={`text-2xl font-bold tabular-nums tracking-tight ${
+              kpis.gross_profit < 0 ? 'text-rose-600' : 'text-emerald-700'
+            }`}
+          >
+            {formatPrice(kpis.gross_profit)}
           </p>
-          <div className="flex items-center gap-1.5 mt-1 text-xs">
-            <span className="text-indigo-600 font-bold">Mỗi lượt mua</span>
+          <div className="flex items-center justify-between gap-2 mt-2 text-xs flex-wrap">
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-bold bg-emerald-50 text-emerald-700 border border-emerald-200/70 tabular-nums">
+              Biên LN gộp: {kpis.gross_margin_percent}%
+            </span>
+            {kpis.used_fallback_cost_items > 0 && (
+              <span
+                className="text-[11px] text-slate-400"
+                title="Một số sản phẩm cũ chưa có giá nhập thực tế nên hệ thống tạm ước tính 70% giá bán"
+              >
+                *Có ước tính 70%
+              </span>
+            )}
           </div>
         </div>
       </div>
 
-      {/* Sản phẩm */}
-      <div className="bg-white p-5 rounded-2xl shadow-xs border border-slate-200/80 flex flex-col justify-between hover:shadow-sm hover:border-amber-200 transition-all h-full">
-        <div className="flex items-center justify-between">
+      {/* 3. Tổng đơn hàng */}
+      <div className="bg-white p-5 rounded-2xl shadow-xs border border-slate-200/80 flex flex-col justify-between hover:shadow-sm hover:border-indigo-200 transition-all">
+        <div className="flex items-center justify-between gap-2">
           <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-            Sản phẩm
+            Tổng đơn hàng
           </span>
-          <div className="size-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
-            <Package size={20} />
+          <div className="size-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+            <ShoppingBag size={20} />
           </div>
         </div>
-        <div className="mt-2">
-          <p className="text-xl lg:text-2xl font-bold text-slate-900 tabular-nums tracking-tight font-sans">
-            {stats.totalProducts.toLocaleString('vi-VN')}
-          </p>
-          <div className="flex items-center gap-1.5 mt-1 text-xs text-slate-400">
-            <span>Đang lưu hành kho</span>
+
+        <div className="mt-3">
+          <div className="flex items-baseline gap-2">
+            <p className="text-2xl font-bold text-slate-900 tabular-nums tracking-tight">
+              {kpis.total_orders.toLocaleString('vi-VN')}
+            </p>
+            <span className="text-xs text-slate-500 tabular-nums">
+              ({kpis.valid_orders.toLocaleString('vi-VN')} hợp lệ)
+            </span>
+          </div>
+          <div className="flex items-center justify-between gap-2 mt-2 text-xs flex-wrap">
+            <span
+              className={`font-semibold tabular-nums ${
+                isHighCancel ? 'text-rose-600' : 'text-slate-600'
+              }`}
+            >
+              Tỷ lệ hủy: <strong>{kpis.cancel_rate_percent}%</strong>
+            </span>
+            <Link
+              href="/admin/don-hang"
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200/80 font-bold hover:bg-amber-100 transition tabular-nums"
+              title="Đi tới danh sách đơn chờ xác nhận"
+            >
+              <Clock size={11} />
+              Chờ duyệt: {kpis.pending_orders}
+            </Link>
           </div>
         </div>
       </div>
 
-      {/* Khách hàng */}
-      <div className="bg-white p-5 rounded-2xl shadow-xs border border-slate-200/80 flex flex-col justify-between hover:shadow-sm hover:border-purple-200 transition-all h-full">
-        <div className="flex items-center justify-between">
+      {/* 4. Cảnh báo kho */}
+      <div
+        className={`bg-white p-5 rounded-2xl shadow-xs border flex flex-col justify-between hover:shadow-sm transition-all ${
+          hasStockAlert
+            ? 'border-rose-200/90 hover:border-rose-300'
+            : 'border-slate-200/80 hover:border-emerald-200'
+        }`}
+      >
+        <div className="flex items-center justify-between gap-2">
           <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-            Khách hàng
+            Cảnh báo kho (&lt; 10)
           </span>
-          <div className="size-10 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center shrink-0">
-            <Users size={20} />
+          <div
+            className={`size-10 rounded-xl flex items-center justify-center shrink-0 ${
+              hasStockAlert ? 'bg-rose-50 text-rose-600' : 'bg-emerald-50 text-emerald-600'
+            }`}
+          >
+            <AlertTriangle size={20} />
           </div>
         </div>
-        <div className="mt-2">
-          <p className="text-xl lg:text-2xl font-bold text-slate-900 tabular-nums tracking-tight font-sans">
-            {stats.totalUsers.toLocaleString('vi-VN')}
-          </p>
-          <div className="flex items-center gap-1.5 mt-1 text-xs">
-            <span className="text-purple-600 font-bold">Hội viên thể thao</span>
+
+        <div className="mt-3">
+          <div className="flex items-baseline gap-2">
+            <p
+              className={`text-2xl font-bold tabular-nums tracking-tight ${
+                hasStockAlert ? 'text-rose-600' : 'text-emerald-700'
+              }`}
+            >
+              {kpis.low_stock_count.toLocaleString('vi-VN')}
+            </p>
+            <span className="text-xs text-slate-500">sản phẩm đang bán</span>
+          </div>
+          <div className="flex items-center justify-between gap-2 mt-2 text-xs flex-wrap">
+            <span className="text-rose-600 font-semibold tabular-nums">
+              Hết hàng: <strong>{kpis.out_of_stock_count}</strong>
+            </span>
+            <span className="text-slate-500 tabular-nums">
+              Bán chậm 30d: <strong className="text-slate-800">{kpis.slow_moving_count}</strong>
+            </span>
           </div>
         </div>
       </div>

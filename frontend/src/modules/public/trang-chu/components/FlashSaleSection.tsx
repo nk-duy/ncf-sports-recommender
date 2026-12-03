@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { notifications } from "@mantine/notifications";
 import { useWishlistStore } from "@/shared/store/wishlistStore";
+import { useLanguage } from "@/shared/context/LanguageContext";
 import QuickAddToCartModal, { QuickAddProduct } from "@/shared/components/QuickAddToCartModal";
 import { resolveApiBaseUrl } from "@/shared/lib/apiUrl";
 import FlashSaleHeader from "./FlashSaleHeader";
@@ -25,6 +26,7 @@ export default function FlashSaleSection() {
   const [isModalOpen, setIsModalOpen] = useState<boolean>(false);
 
   const { toggleItem, isWishlisted } = useWishlistStore();
+  const { t } = useLanguage();
 
   const [timeLeft, setTimeLeft] = useState({
     hours: 8,
@@ -116,7 +118,7 @@ export default function FlashSaleSection() {
     });
 
     notifications.show({
-      message: added ? "Đã lưu vào danh sách yêu thích" : "Đã xóa khỏi yêu thích",
+      message: added ? t("catalog.wishlist_added") : t("catalog.wishlist_removed"),
       color: added ? "red" : "gray",
       autoClose: 2000,
     });

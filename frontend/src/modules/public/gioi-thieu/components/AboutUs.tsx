@@ -1,14 +1,17 @@
 'use client';
 
 import Breadcrumb from '@/shared/components/Breadcrumb';
+import { useLanguage } from '@/shared/context/LanguageContext';
 import AboutHeroAndMetrics from './AboutHeroAndMetrics';
 import AboutNcfShowcase from './AboutNcfShowcase';
 import AboutSportsAndContact from './AboutSportsAndContact';
 
 export default function AboutUs() {
+  const { t } = useLanguage();
+
   const breadcrumbItems = [
-    { label: 'Trang chủ', href: '/' },
-    { label: 'Giới thiệu', href: '/gioi-thieu' },
+    { label: t('nav.home', 'Trang chủ'), href: '/' },
+    { label: t('nav.about', 'Giới thiệu'), href: '/gioi-thieu' },
   ];
 
   return (

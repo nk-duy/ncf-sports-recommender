@@ -37,12 +37,21 @@ function readStoredHistory(storageKey: string): string[] {
 
 export function useSearchAutocomplete() {
   const router = useRouter();
+  const pathname = usePathname();
   const { user } = useAuthStore();
 
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<AutocompleteProduct[]>([]);
   const [loading, setLoading] = useState(false);
-  const [open, setOpen] = useState(false);
+  const [openAtPathname, setOpenAtPathname] = useState<string | null>(null);
+
+  const open = openAtPathname === pathname;
+  const setOpen = useCallback(
+    (nextOpen: boolean) => {
+      setOpenAtPathname(nextOpen ? pathname : null);
+    },
+    [pathname]
+  );
   const [historyByKey, setHistoryByKey] = useState<Record<string, string[]>>({});
 
   const containerRef = useRef<HTMLDivElement>(null);
@@ -158,13 +167,10 @@ export function useSearchAutocomplete() {
       document.removeEventListener('mousedown', handleMouseDown);
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, []);
+  }, [setOpen]);
 
-  const pathname = usePathname();
-
-  // Đóng dropdown và blur ô input khi chuyển trang
+  // Tự động blur ô input khi chuyển trang (dropdown tự đóng nhờ openAtPathname === pathname)
   useEffect(() => {
-    setOpen(false);
     inputRef.current?.blur();
   }, [pathname]);
 

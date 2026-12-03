@@ -1,6 +1,8 @@
 'use client';
 
 import { Check } from 'lucide-react';
+import { useLanguage } from '@/shared/context/LanguageContext';
+import { translateColorDisplay, translateSizeDisplay } from '@/shared/lib/catalogI18n';
 import {
   FILTER_COLORS,
   PRICE_RANGES,
@@ -36,6 +38,8 @@ export default function SidebarSizePriceColor({
   currentColors,
   onToggleColor,
 }: SidebarSizePriceColorProps) {
+  const { language, t } = useLanguage();
+
   return (
     <>
       {/* Kích thước tương ứng với sản phẩm */}
@@ -49,29 +53,29 @@ export default function SidebarSizePriceColor({
             <button
               type="button"
               onClick={() => onChangeSizeTab('shoes')}
-              className={`flex-1 py-1 rounded-md transition-all ${
+              className={`flex-1 py-1 rounded-md transition-all cursor-pointer ${
                 activeSizeTab === 'shoes' ? 'bg-white text-blue-600 shadow-sm' : 'text-gray-500 hover:text-gray-800'
               }`}
             >
-              Giày
+              {t('filter.tab_shoes', 'Giày')}
             </button>
             <button
               type="button"
               onClick={() => onChangeSizeTab('apparel')}
-              className={`flex-1 py-1 rounded-md transition-all ${
+              className={`flex-1 py-1 rounded-md transition-all cursor-pointer ${
                 activeSizeTab === 'apparel' ? 'bg-white text-blue-600 shadow-sm' : 'text-gray-500 hover:text-gray-800'
               }`}
             >
-              Quần áo
+              {t('filter.tab_apparel', 'Quần áo')}
             </button>
             <button
               type="button"
               onClick={() => onChangeSizeTab('equipment')}
-              className={`flex-1 py-1 rounded-md transition-all ${
+              className={`flex-1 py-1 rounded-md transition-all cursor-pointer ${
                 activeSizeTab === 'equipment' ? 'bg-white text-blue-600 shadow-sm' : 'text-gray-500 hover:text-gray-800'
               }`}
             >
-              Phụ kiện
+              {t('filter.tab_accessories', 'Phụ kiện')}
             </button>
           </div>
         )}
@@ -82,14 +86,15 @@ export default function SidebarSizePriceColor({
             return (
               <button
                 key={size}
+                type="button"
                 onClick={() => onToggleSize(size)}
-                className={`py-2 px-1 text-xs font-bold rounded-lg border transition-all truncate ${
+                className={`py-2 px-1 text-xs font-bold rounded-lg border transition-all truncate cursor-pointer ${
                   isSelected
                     ? 'border-blue-600 text-blue-700 bg-blue-50 shadow-sm'
                     : 'border-gray-200 text-gray-700 hover:border-gray-300 bg-white'
                 }`}
               >
-                {size}
+                {translateSizeDisplay(size, language)}
               </button>
             );
           })}
@@ -98,7 +103,9 @@ export default function SidebarSizePriceColor({
 
       {/* Mức giá */}
       <div className="mb-8">
-        <h3 className="text-xs font-bold text-gray-900 uppercase tracking-wider mb-4">Mức giá</h3>
+        <h3 className="text-xs font-bold text-gray-900 uppercase tracking-wider mb-4">
+          {t('filter.price_range', 'Mức giá')}
+        </h3>
         <div className="space-y-3">
           {PRICE_RANGES.map((item, idx) => {
             const checked = minPrice === item.min && maxPrice === item.max;
@@ -116,7 +123,7 @@ export default function SidebarSizePriceColor({
                   {checked && <div className="w-2 h-2 rounded-full bg-blue-600" />}
                 </div>
                 <span className={`text-sm ${checked ? 'text-blue-700 font-medium' : 'text-gray-600'}`}>
-                  {item.label}
+                  {t(item.labelKey, item.label)}
                 </span>
               </label>
             );
@@ -127,20 +134,30 @@ export default function SidebarSizePriceColor({
       {/* Bảng màu khớp với CSDL */}
       <div>
         <div className="flex items-center justify-between mb-4">
-          <h3 className="text-xs font-bold text-gray-900 uppercase tracking-wider">Bảng màu sắc</h3>
+          <h3 className="text-xs font-bold text-gray-900 uppercase tracking-wider">
+            {t('filter.colors', 'Bảng màu sắc')}
+          </h3>
           {currentColors.length > 0 && (
-            <span className="text-[11px] font-semibold text-blue-600">Đã chọn {currentColors.length}</span>
+            <span className="text-[11px] font-semibold text-blue-600">
+              {language === 'en'
+                ? `${currentColors.length} selected`
+                : `Đã chọn ${currentColors.length}`}
+            </span>
           )}
         </div>
         <div className="grid grid-cols-5 gap-2.5">
           {FILTER_COLORS.map((color, idx) => {
             const isSelected = currentColors.includes(color.name);
+            const displayColorName = translateColorDisplay(color.name, language);
+            const displayColorLabel =
+              language === 'en' ? translateColorDisplay(color.name, 'en') : color.label;
             return (
               <button
                 key={idx}
-                title={color.name}
+                type="button"
+                title={displayColorName}
                 onClick={() => onToggleColor(color.name)}
-                className="flex flex-col items-center gap-1 group/color p-1 rounded-lg hover:bg-gray-50 transition-all"
+                className="flex flex-col items-center gap-1 group/color p-1 rounded-lg hover:bg-gray-50 transition-all cursor-pointer"
               >
                 <div
                   className={`w-7 h-7 rounded-full border-2 ${color.bg} ${color.border} flex items-center justify-center transition-all ${
@@ -160,7 +177,7 @@ export default function SidebarSizePriceColor({
                     isSelected ? 'text-blue-600 font-bold' : 'text-gray-500'
                   }`}
                 >
-                  {color.label}
+                  {displayColorLabel}
                 </span>
               </button>
             );

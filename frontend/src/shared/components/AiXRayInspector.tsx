@@ -2,6 +2,7 @@
 
 import React from "react";
 import { AIExplanation } from "@/shared/types/aiExplanation";
+import { useLanguage } from "@/shared/context/LanguageContext";
 import { Cpu } from "lucide-react";
 
 interface AiXRayInspectorProps {
@@ -10,6 +11,7 @@ interface AiXRayInspectorProps {
 }
 
 export default function AiXRayInspector({ explanation, className = "" }: AiXRayInspectorProps) {
+  const { t } = useLanguage();
   if (!explanation) return null;
 
   const {
@@ -54,21 +56,21 @@ export default function AiXRayInspector({ explanation, className = "" }: AiXRayI
     }
     if (strategy === "hybrid_ncf") {
       return {
-        label: "Xác suất NCF:",
+        label: t("xray.ncf_prob"),
         value: Number(ncf_score).toFixed(3),
         color: "text-cyan-300",
       };
     }
     if (strategy === "cosine_cross_sell") {
       return {
-        label: "Tương đồng Cosine:",
+        label: t("xray.cosine_sim"),
         value: Number(cosine_score || ncf_score).toFixed(3),
         color: "text-emerald-300",
       };
     }
     // Cold-Start
     return {
-      label: "Điểm Vector:",
+      label: t("xray.vector_score"),
       value: Number(ncf_score).toFixed(3),
       color: "text-amber-300",
     };
@@ -77,7 +79,7 @@ export default function AiXRayInspector({ explanation, className = "" }: AiXRayI
   // Configure row 2 (Context / Complementary Boost)
   const getRow2 = () => {
     return {
-      label: "Ngữ cảnh môn:",
+      label: t("xray.sport_context"),
       value: `+${Number(context_boost).toFixed(3)}`,
       color: strategy === "cosine_cross_sell" || strategy === "visual_ncf_fusion" ? "text-emerald-300" : "text-blue-300",
     };
@@ -103,7 +105,7 @@ export default function AiXRayInspector({ explanation, className = "" }: AiXRayI
 
       {is_cross_sport_discovery && (
         <div className="flex items-center justify-center px-1.5 py-0.5 rounded bg-gradient-to-r from-amber-500/20 via-purple-500/20 to-pink-500/20 border border-amber-400/50 text-amber-300 text-[8.5px] sm:text-[9px] font-bold tracking-wide">
-          🌟 Khám phá Liên bộ môn
+          🌟 {t("xray.cross_sport")}
         </div>
       )}
 
@@ -119,7 +121,7 @@ export default function AiXRayInspector({ explanation, className = "" }: AiXRayI
 
         {/* Row 2: Visual 512D */}
         <div className="flex items-center justify-between gap-1">
-          <span className="text-slate-400 text-[9px] sm:text-[9.5px] shrink-0">Thị giác 512D:</span>
+          <span className="text-slate-400 text-[9px] sm:text-[9.5px] shrink-0">{t("xray.visual_512d")}</span>
           <span className="font-bold text-purple-300 tabular-nums text-[9.5px] sm:text-[10px] shrink-0">
             +{Number(visual_score || 0).toFixed(3)}
           </span>
@@ -135,7 +137,7 @@ export default function AiXRayInspector({ explanation, className = "" }: AiXRayI
 
         {/* Row 4: Rating Score */}
         <div className="flex items-center justify-between gap-1">
-          <span className="text-slate-400 text-[9px] sm:text-[9.5px] shrink-0">Điểm đánh giá:</span>
+          <span className="text-slate-400 text-[9px] sm:text-[9.5px] shrink-0">{t("xray.rating_score")}</span>
           <span className="font-bold text-amber-300 tabular-nums text-[9.5px] sm:text-[10px] shrink-0">
             +{Number(rating_score).toFixed(3)}
           </span>

@@ -8,6 +8,7 @@ interface SportTasteProfileCardProps {
   preferredSport: string;
   tier?: string;
   shoeSize?: string;
+  apparelSize?: string;
 }
 
 export default function SportTasteProfileCard({
@@ -15,71 +16,80 @@ export default function SportTasteProfileCard({
   preferredSport,
   tier,
   shoeSize,
+  apparelSize,
 }: SportTasteProfileCardProps) {
-  return (
-    <div className="relative bg-white rounded-xl shadow-sm border border-gray-100 p-8 overflow-hidden flex flex-col gap-6">
-      <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-blue-600 via-blue-400 to-green-500"></div>
+  const matchScore = 95;
 
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <Activity className="text-blue-600" size={24} />
-          <h3 className="text-xl text-gray-900 font-bold">
+  return (
+    <div className="relative bg-white rounded-xl shadow-sm border border-gray-100 p-4 sm:p-5 overflow-hidden flex flex-col gap-3.5">
+      <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-blue-600 via-blue-400 to-emerald-500" />
+
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+        <div className="flex items-center gap-2 min-w-0">
+          <Activity className="text-blue-600 shrink-0" size={19} />
+          <h3 className="text-base font-bold text-gray-900 truncate">
             Hồ sơ thị hiếu thể thao của {displayName}
           </h3>
         </div>
         <Link
           href="/tai-khoan/settings"
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-gray-50 hover:bg-gray-100 text-blue-600 text-sm font-semibold transition-colors"
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gray-50 hover:bg-gray-100 border border-gray-200/70 text-blue-600 text-xs font-semibold transition-colors shrink-0 self-start sm:self-auto whitespace-nowrap"
         >
-          <SlidersHorizontal size={16} />
-          Tùy chỉnh sở thích trong Cài đặt
+          <SlidersHorizontal size={14} />
+          <span>Tùy chỉnh sở thích</span>
         </Link>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div className="bg-gray-50 rounded-lg p-4 flex flex-col gap-2">
-          <span className="text-xs text-gray-500 uppercase font-semibold">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+        <div className="bg-gray-50/90 border border-gray-100 rounded-lg p-3.5 flex flex-col justify-between gap-1.5">
+          <span className="text-[11px] text-gray-500 uppercase font-semibold tracking-wide">
             Môn thể thao quan tâm
           </span>
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-sm font-bold text-gray-900 leading-tight truncate">
-              {preferredSport}
-            </span>
-          </div>
+          <span className="text-sm font-bold text-gray-900 leading-snug" title={preferredSport}>
+            {preferredSport}
+          </span>
           <span className="text-xs text-gray-500">
-            Hạng: {tier || "Thành viên Thể thao"}
+            Hạng: <strong className="text-gray-700 font-semibold">{tier || "Thành viên Thể thao"}</strong>
           </span>
         </div>
 
-        <div className="bg-gray-50 rounded-lg p-4 flex flex-col gap-2">
-          <span className="text-xs text-gray-500 uppercase font-semibold">
+        <div className="bg-gray-50/90 border border-gray-100 rounded-lg p-3.5 flex flex-col justify-between gap-1.5">
+          <span className="text-[11px] text-gray-500 uppercase font-semibold tracking-wide">
             Thông số Form dáng &amp; Kích cỡ
           </span>
-          <div className="flex items-center gap-4 text-sm font-bold text-gray-900">
-            <span className="flex items-center gap-1.5">
-              <span className="text-gray-500 font-normal">Cỡ giày:</span>{" "}
-              {shoeSize || "42 EU"}
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs sm:text-sm font-bold text-gray-900 leading-snug">
+            <span className="whitespace-nowrap">
+              <span className="text-gray-500 font-normal">Cỡ giày:</span> {shoeSize || "42 EU"}
             </span>
-            <span className="text-gray-300">•</span>
-            <span className="flex items-center gap-1.5">
-              <span className="text-gray-500 font-normal">Trang phục:</span> L (Asian-fit)
+            <span className="text-gray-300" aria-hidden="true">•</span>
+            <span className="whitespace-nowrap">
+              <span className="text-gray-500 font-normal">Trang phục:</span> {apparelSize || "L"}
             </span>
           </div>
-          <span className="text-xs text-green-600 flex items-center gap-1.5">
-            <CheckCircle2 size={14} />
-            Tối ưu cho vóc dáng thể thao
-          </span>
+          <div className="text-xs text-emerald-600 flex items-center gap-1.5 leading-snug">
+            <CheckCircle2 size={14} className="shrink-0" />
+            <span>Tối ưu cho vóc dáng thể thao</span>
+          </div>
         </div>
 
-        <div className="bg-gray-50 rounded-lg p-4 flex flex-col gap-2">
-          <span className="text-xs text-gray-500 uppercase font-semibold">
+        <div className="bg-gray-50/90 border border-gray-100 rounded-lg p-3.5 flex flex-col justify-between gap-1.5">
+          <span className="text-[11px] text-gray-500 uppercase font-semibold tracking-wide">
             Mức độ phù hợp sở thích
           </span>
-          <div className="w-full bg-gray-200 h-2 rounded-full overflow-hidden flex my-1">
-            <div className="bg-blue-600 h-full w-[95%]" title="Độ phù hợp: 95%"></div>
+          <div className="flex items-center gap-2.5 my-0.5">
+            <div className="flex-1 bg-gray-200 h-2 rounded-full overflow-hidden">
+              <div
+                className="bg-blue-600 h-full rounded-full"
+                style={{ width: `${matchScore}%` }}
+                title={`Độ phù hợp: ${matchScore}%`}
+              />
+            </div>
+            <span className="text-xs font-bold text-blue-700 tabular-nums shrink-0">
+              {matchScore}%
+            </span>
           </div>
-          <p className="text-xs text-gray-600 truncate">
-            Đã cập nhật theo các nhóm sản phẩm thể thao bạn yêu thích.
+          <p className="text-xs text-gray-600 leading-snug">
+            Cập nhật theo nhóm sản phẩm thể thao bạn yêu thích.
           </p>
         </div>
       </div>

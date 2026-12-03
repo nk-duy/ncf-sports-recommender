@@ -38,23 +38,25 @@ function getSportIcon(sport: string) {
 }
 
 export default function MegaMenu({ menu, isActive }: MegaMenuProps) {
-  const { t, translateSport } = useLanguage();
+  const { t, translateSport, translateProductType, translateCategory } = useLanguage();
 
   return (
-    <div className="group relative">
+    <div className="group relative h-full flex items-center">
       <span
-        className={`cursor-pointer transition flex items-center gap-1 hover:text-blue-600 ${
-          isActive ? 'text-blue-600 border-b-2 border-blue-600 pb-0.5' : ''
+        className={`h-full inline-flex items-center gap-1 cursor-pointer border-b-2 transition-colors ${
+          isActive
+            ? 'text-blue-600 border-blue-600'
+            : 'border-transparent hover:text-blue-600'
         }`}
       >
         {t('nav.products')}
-        <svg className="w-4 h-4 transition-transform group-hover:rotate-180" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <svg className="w-3.5 h-3.5 transition-transform group-hover:rotate-180" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
         </svg>
       </span>
 
       {/* Mega Menu Dropdown */}
-      <div className="absolute top-full left-1/2 -translate-x-1/2 pt-4 w-[1140px] max-w-[96vw] z-50 pointer-events-none group-hover:pointer-events-auto">
+      <div className="absolute top-full left-1/2 -translate-x-1/2 pt-1.5 w-[1140px] max-w-[96vw] z-50 pointer-events-none group-hover:pointer-events-auto">
         <div className="bg-white text-gray-800 rounded-2xl shadow-2xl opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-300 transform translate-y-3 group-hover:translate-y-0 border border-gray-100 overflow-hidden normal-case tracking-normal">
           <div className="flex flex-col lg:flex-row">
             {/* Left: 8 Sports Grid */}
@@ -87,7 +89,7 @@ export default function MegaMenu({ menu, isActive }: MegaMenuProps) {
                               href={`/san-pham?sport_type=${encodeURIComponent(sport.sport_type)}&category=${encodeURIComponent(cat.category)}`}
                               className="block text-gray-500 hover:text-blue-600 hover:translate-x-1 transition-transform truncate"
                             >
-                              {cat.category}
+                              {translateCategory(cat.category)}
                             </Link>
                           ))}
 
@@ -99,7 +101,7 @@ export default function MegaMenu({ menu, isActive }: MegaMenuProps) {
                               href={`/san-pham?sport_type=${encodeURIComponent(sport.sport_type)}&product_type=${encodeURIComponent(prod.product_type)}`}
                               className="block text-gray-500 hover:text-blue-600 hover:translate-x-1 transition-transform truncate"
                             >
-                              {prod.product_type}
+                              {translateProductType(prod.product_type)}
                             </Link>
                           ))}
                       </div>
@@ -108,7 +110,9 @@ export default function MegaMenu({ menu, isActive }: MegaMenuProps) {
                 })}
 
               {menu.length === 0 && (
-                <div className="col-span-4 text-gray-500 text-sm py-4">Đang tải danh mục...</div>
+                <div className="col-span-4 text-gray-500 text-sm py-4">
+                  {t('header.loading_categories')}
+                </div>
               )}
             </div>
 

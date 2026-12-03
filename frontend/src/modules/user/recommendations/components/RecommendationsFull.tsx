@@ -53,7 +53,10 @@ export default function RecommendationsFull() {
   }, [token]);
 
   useEffect(() => {
-    void fetchRecommendations();
+    const timer = setTimeout(() => {
+      void fetchRecommendations();
+    }, 0);
+    return () => clearTimeout(timer);
   }, [fetchRecommendations, isAuthenticated]);
 
   const displayName = mounted ? user?.full_name || user?.username || "bạn" : "bạn";
@@ -109,20 +112,25 @@ export default function RecommendationsFull() {
   };
 
   return (
-    <div className="flex flex-col gap-8">
-      {/* Top Title & Subtitle Header */}
-      <div className="flex flex-col gap-2">
-        <div className="flex items-center gap-3">
-          <div className="flex items-center justify-center w-10 h-10 rounded-lg bg-blue-50 text-blue-600">
-            <ThumbsUp size={22} />
-          </div>
-          <h1 className="text-2xl md:text-3xl text-gray-900 font-bold">
-            Gợi ý dành riêng cho bạn
+    <div className="flex flex-col gap-5">
+      {/* Page Header đồng nhất với 4 trang Tài khoản */}
+      <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-xl font-bold text-gray-900 tracking-tight flex items-center gap-2.5">
+            <ThumbsUp size={20} className="text-blue-600 shrink-0" />
+            <span className="truncate">Gợi ý dành riêng cho bạn</span>
           </h1>
+          <p className="text-sm text-gray-500 mt-0.5 truncate">
+            Chọn lọc theo sở thích thể thao, danh mục quan tâm và lịch sử mua sắm của bạn.
+          </p>
         </div>
-        <p className="text-base text-gray-500 max-w-3xl leading-relaxed">
-          Danh sách sản phẩm được chọn lọc theo sở thích thể thao, danh mục quan tâm và lịch sử mua sắm của bạn.
-        </p>
+        <Link
+          href="/san-pham"
+          className="inline-flex items-center gap-1.5 text-blue-600 hover:text-blue-700 text-xs sm:text-sm font-semibold hover:underline shrink-0 self-start sm:self-auto whitespace-nowrap"
+        >
+          <span>Xem toàn bộ cửa hàng</span>
+          <ArrowRight size={15} />
+        </Link>
       </div>
 
       <SportTasteProfileCard
@@ -130,38 +138,34 @@ export default function RecommendationsFull() {
         preferredSport={preferredSport}
         tier={mounted ? user?.tier : undefined}
         shoeSize={mounted ? user?.shoe_size : undefined}
+        apparelSize={mounted ? user?.apparel_size : undefined}
       />
 
       {/* Product Picks */}
-      <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-3.5">
         <div className="flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <ShoppingBag className="text-blue-600" size={26} />
+          <div className="flex items-center gap-2.5">
+            <ShoppingBag className="text-blue-600 shrink-0" size={20} />
             <div>
-              <h2 className="text-xl text-gray-900 font-bold">Sản phẩm đề xuất cho bạn</h2>
-              <span className="text-xs text-gray-500 uppercase font-semibold tracking-wider">
+              <h2 className="text-base sm:text-lg text-gray-900 font-bold leading-tight">
+                Sản phẩm đề xuất cho bạn
+              </h2>
+              <span className="text-[11px] text-gray-500 uppercase font-semibold tracking-wider">
                 Lựa chọn phù hợp nhất
               </span>
             </div>
           </div>
-          <Link
-            href="/san-pham"
-            className="hidden sm:inline-flex items-center gap-1.5 text-blue-600 text-sm font-semibold hover:underline"
-          >
-            Xem toàn bộ cửa hàng
-            <ArrowRight size={16} />
-          </Link>
         </div>
 
         {loading ? (
-          <div className="bg-white rounded-xl shadow-sm border border-gray-100 py-16 flex flex-col items-center justify-center">
+          <div className="bg-white rounded-xl shadow-sm border border-gray-100 py-14 flex flex-col items-center justify-center">
             <div className="w-8 h-8 border-2 border-blue-600 border-t-transparent rounded-full animate-spin mb-3"></div>
             <p className="text-gray-500 text-sm font-medium">
               Đang tải danh sách sản phẩm gợi ý...
             </p>
           </div>
         ) : recommendations.length === 0 ? (
-          <div className="bg-white rounded-xl shadow-sm border border-gray-100 py-16 flex flex-col items-center justify-center text-center">
+          <div className="bg-white rounded-xl shadow-sm border border-gray-100 py-14 flex flex-col items-center justify-center text-center">
             <Package className="w-14 h-14 text-gray-200 mb-3" />
             <h3 className="text-base font-bold text-gray-900 mb-1">
               Chưa có đủ dữ liệu tương tác
@@ -177,7 +181,7 @@ export default function RecommendationsFull() {
             </Link>
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
             {recommendations.map((product, idx) => (
               <RecommendationProductCard
                 key={product.product_id || idx}

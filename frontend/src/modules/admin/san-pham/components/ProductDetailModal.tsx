@@ -1,18 +1,22 @@
 'use client';
 import React, { useState } from 'react';
 import { 
-  X, ExternalLink, Edit3, Eye, EyeOff, Tag, Package, Star, 
-  Layers, Palette, Ruler, CheckCircle2, AlertTriangle, ShieldCheck, 
-  Calendar, Info, ShoppingCart
+  X, ExternalLink, Edit3, Eye, EyeOff, Package, Star, 
+  Layers, Palette, Ruler, CheckCircle2, AlertTriangle, 
+  Info, ShoppingCart, History, Power, PowerOff, Clock
 } from 'lucide-react';
 import Link from 'next/link';
+import type { AdminProductItem } from '../types';
+import { formatVnDateTime } from '../utils/productHelpers';
 
 interface ProductDetailModalProps {
-  product: any | null;
+  product: AdminProductItem | null;
   isOpen: boolean;
   onClose: () => void;
-  onEdit?: (product: any) => void;
-  onToggleVisibility?: (product: any) => void;
+  onEdit?: (product: AdminProductItem) => void;
+  onToggleVisibility?: (product: AdminProductItem) => void;
+  onToggleActiveStatus?: (product: AdminProductItem) => void;
+  onViewHistory?: (product: AdminProductItem) => void;
   formatPrice: (price: number) => string;
 }
 
@@ -22,6 +26,8 @@ export default function ProductDetailModal({
   onClose,
   onEdit,
   onToggleVisibility,
+  onToggleActiveStatus,
+  onViewHistory,
   formatPrice,
 }: ProductDetailModalProps) {
   const [selectedImage, setSelectedImage] = useState<string>('');
@@ -43,6 +49,9 @@ export default function ProductDetailModal({
   const discountPercent = product.discount_percent || 0;
   const hasDiscount = discountPercent > 0;
   const finalPrice = hasDiscount ? product.price * (1 - discountPercent / 100) : product.price;
+  const importPrice = Number(product.import_price || 0);
+  const profit = Number(product.price || 0) - importPrice;
+  const isActive = product.is_active !== false;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200">
@@ -177,7 +186,7 @@ export default function ProductDetailModal({
                 </h3>
               </div>
 
-              {/* Hộp Giá bán & Tồn kho */}
+              {/* Hộp Giá bán, Giá nhập, Lợi nhuận & Tồn kho */}
               <div className="p-4 rounded-2xl bg-gray-50/80 border border-gray-100 grid grid-cols-2 gap-4">
                 <div>
                   <span className="text-xs text-gray-500 font-medium block">Giá bán hiện tại:</span>
@@ -194,20 +203,72 @@ export default function ProductDetailModal({
                 </div>
 
                 <div>
-                  <span className="text-xs text-gray-500 font-medium block">Trạng thái kho:</span>
-                  <div className="mt-1">
-                    <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold ${
+                  <span className="text-xs text-gray-500 font-medium block">Trạng thái kinh doanh & Kho:</span>
+                  <div className="mt-1 flex flex-wrap gap-1.5">
+                    <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold ${
+                      !isActive
+                        ? 'bg-slate-200 text-slate-700 border border-slate-300'
+                        : 'bg-emerald-100 text-emerald-700'
+                    }`}>
+                      {!isActive ? <PowerOff size={12} /> : <CheckCircle2 size={12} />}
+                      {!isActive ? 'Ngừng kinh doanh' : 'Đang bán'}
+                    </span>
+                    <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold ${
                       isOutOfStock
                         ? 'bg-red-100 text-red-700 border border-red-200'
                         : isLowStock
                           ? 'bg-amber-100 text-amber-700 border border-amber-200'
-                          : 'bg-emerald-100 text-emerald-700'
+                          : 'bg-blue-50 text-blue-700'
                     }`}>
-                      {(isOutOfStock || isLowStock) ? <AlertTriangle size={13} /> : <CheckCircle2 size={13} />}
-                      {isOutOfStock ? 'Hết hàng (0)' : isLowStock ? `Sắp hết (${stockNum})` : `${stockNum} chiếc có sẵn`}
+                      {(isOutOfStock || isLowStock) && <AlertTriangle size={12} />}
+                      {isOutOfStock ? 'Hết hàng (0)' : isLowStock ? `Sắp hết (${stockNum})` : `${stockNum} chiếc`}
                     </span>
                   </div>
                 </div>
+
+                <div>
+                  <span className="text-xs text-gray-500 font-medium block">Giá nhập:</span>
+                  <span className="text-sm font-bold text-slate-800 mt-0.5 block tabular-nums">
+                    {importPrice > 0 ? formatPrice(importPrice) : 'Chưa cập nhật'}
+                  </span>
+                </div>
+
+                <div>
+                  <span className="text-xs text-gray-500 font-medium block">Lợi nhuận (Giá bán - Giá nhập):</span>
+                  <span className={`text-sm font-bold mt-0.5 block tabular-nums ${
+                    importPrice <= 0
+                      ? 'text-slate-400'
+                      : profit < 0
+                        ? 'text-rose-600'
+                        : 'text-emerald-700'
+                  }`}>
+                    {importPrice > 0
+                      ? `${profit > 0 ? '+' : ''}${formatPrice(profit)}`
+                      : '—'}
+                  </span>
+                </div>
+              </div>
+
+              {/* Thông tin cập nhật lần cuối */}
+              <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-indigo-50/50 border border-indigo-100 text-xs text-slate-700">
+                <span className="flex items-center gap-1.5">
+                  <Clock size={13} className="text-indigo-600" />
+                  Cập nhật lần cuối: <strong>{product.updated_by || 'Hệ thống'}</strong> ·{' '}
+                  <span className="tabular-nums">{formatVnDateTime(product.updated_at)}</span>
+                </span>
+                {onViewHistory && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onViewHistory(product);
+                    }}
+                    className="inline-flex items-center gap-1 text-indigo-700 hover:text-indigo-900 font-bold cursor-pointer"
+                  >
+                    <History size={13} />
+                    Xem lịch sử
+                  </button>
+                )}
               </div>
 
               {/* Danh mục & Phân cấp */}
@@ -273,11 +334,15 @@ export default function ProductDetailModal({
 
               {/* Đánh giá & Phản hồi */}
               <div className="flex items-center gap-6 pt-2 border-t border-gray-100 text-xs text-gray-600">
-                <div className="flex items-center gap-1.5">
-                  <Star size={14} className="text-amber-500 fill-amber-400" />
-                  <span className="font-bold text-gray-900">{product.rating ? Number(product.rating).toFixed(1) : '5.0'}</span>
-                  <span className="text-gray-400">({product.reviews_count || product.reviewsCount || 0} đánh giá)</span>
-                </div>
+                {(product.reviews_count ?? product.reviewsCount ?? 0) > 0 ? (
+                  <div className="flex items-center gap-1.5">
+                    <Star size={14} className="text-amber-500 fill-amber-400" />
+                    <span className="font-bold text-gray-900">{Number(product.rating ?? 0).toFixed(1)}</span>
+                    <span className="text-gray-400">({product.reviews_count ?? product.reviewsCount ?? 0} đánh giá)</span>
+                  </div>
+                ) : (
+                  <span className="text-xs text-gray-400">Chưa có đánh giá</span>
+                )}
                 <div className="flex items-center gap-1.5">
                   <ShoppingCart size={14} className="text-gray-400" />
                   <span>Đã bán: <strong className="text-gray-900">{product.sold || 0}</strong></span>
@@ -302,8 +367,25 @@ export default function ProductDetailModal({
         </div>
 
         {/* Footer Actions */}
-        <div className="px-6 py-4 border-t border-gray-100 bg-gray-50 flex items-center justify-between shrink-0">
+        <div className="px-6 py-4 border-t border-gray-100 bg-gray-50 flex items-center justify-between shrink-0 flex-wrap gap-2">
           <div className="flex items-center gap-2">
+            {onToggleActiveStatus && (
+              <button
+                type="button"
+                onClick={() => {
+                  onToggleActiveStatus(product);
+                  onClose();
+                }}
+                className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold rounded-xl border transition cursor-pointer ${
+                  isActive
+                    ? 'border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100'
+                    : 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                }`}
+              >
+                {isActive ? <PowerOff size={14} /> : <Power size={14} />}
+                <span>{isActive ? 'Ngừng kinh doanh' : 'Mở bán lại'}</span>
+              </button>
+            )}
             {onToggleVisibility && (
               <button
                 type="button"

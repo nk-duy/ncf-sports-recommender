@@ -34,15 +34,22 @@ export default function AccountLayout({ children }: { children: React.ReactNode 
   ];
 
   return (
-    <div className="w-full mx-auto px-4 sm:px-8 lg:px-12 xl:px-16 py-3 sm:py-6 md:py-8">
-      <Breadcrumb items={breadcrumbItems} className="text-xs sm:text-sm whitespace-nowrap overflow-x-auto pb-1" />
-      <div className="flex flex-col md:flex-row gap-3 sm:gap-4 md:gap-6 mt-2 sm:mt-4">
-        <aside className="w-full md:w-72 flex-shrink-0">
+    <div className="w-full mx-auto px-4 sm:px-8 lg:px-12 xl:px-16 py-3 sm:py-5 lg:py-4 lg:h-[calc(100vh-122px)] lg:flex lg:flex-col lg:overflow-hidden">
+      <div className="shrink-0">
+        <Breadcrumb
+          items={breadcrumbItems}
+          className="text-xs sm:text-sm whitespace-nowrap overflow-x-auto pb-1"
+        />
+      </div>
+
+      {/* Desktop (lg+): 2 vùng cuộn độc lập vừa khít viewport; Mobile/Tablet (< lg): cuộn trang tự nhiên */}
+      <div className="flex flex-col md:flex-row gap-3 sm:gap-4 lg:gap-6 mt-2 sm:mt-3 lg:flex-1 lg:min-h-0 lg:overflow-hidden">
+        <aside className="w-full md:w-72 shrink-0 lg:h-full lg:overflow-y-auto lg:pr-1 account-scrollbar">
           <AccountSidebar />
         </aside>
-        <main className="flex-1 min-w-0">
+        <section className="flex-1 min-w-0 lg:h-full lg:overflow-y-auto lg:pr-2 lg:pb-4 account-scrollbar">
           {children}
-        </main>
+        </section>
       </div>
     </div>
   );

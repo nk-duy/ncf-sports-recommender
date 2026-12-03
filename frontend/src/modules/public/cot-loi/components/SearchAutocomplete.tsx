@@ -80,43 +80,43 @@ export default function SearchAutocomplete() {
             refreshHistory();
             setOpen(true);
           }}
-          className="w-full h-10 pl-4 pr-24 sm:pr-28 rounded-xl bg-slate-50 hover:bg-white focus:bg-white border border-slate-200 text-slate-900 text-sm focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition placeholder-slate-400 shadow-2xs font-normal"
+          className="w-full h-9 pl-3.5 pr-22 sm:pr-24 rounded-full bg-slate-50 hover:bg-white focus:bg-white border border-slate-200 text-slate-900 text-sm focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition placeholder-slate-400 font-normal"
           placeholder={t('header.search_placeholder')}
           type="text"
           autoComplete="off"
         />
-        <div className="absolute right-2 flex items-center gap-0.5 sm:gap-1">
+        <div className="absolute right-1.5 flex items-center gap-0.5">
           {query.length > 0 && (
             <button
               type="button"
               onClick={handleClearQuery}
-              className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition cursor-pointer"
-              title="Xóa toàn bộ nội dung tìm kiếm"
-              aria-label="Xóa nội dung tìm kiếm"
+              className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-full transition cursor-pointer"
+              title={t('search.clear_title')}
+              aria-label={t('search.clear_title')}
             >
-              <X size={16} />
+              <X size={15} />
             </button>
           )}
           <button
             type="button"
             onClick={handleOpenVisualSearch}
-            className="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition cursor-pointer"
-            title="Tìm kiếm bằng hình ảnh"
+            className="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-full transition cursor-pointer"
+            title={t('search.visual_title')}
           >
-            <Camera size={18} />
+            <Camera size={17} />
           </button>
           <button
             type="submit"
-            className="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition cursor-pointer"
-            title="Tìm kiếm"
+            className="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-full transition cursor-pointer"
+            title={t('search.submit_title')}
           >
             {loading ? (
-              <svg className="w-5 h-5 animate-spin text-blue-600" fill="none" viewBox="0 0 24 24">
+              <svg className="w-4 h-4 animate-spin text-blue-600" fill="none" viewBox="0 0 24 24">
                 <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
                 <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
               </svg>
             ) : (
-              <Search size={18} />
+              <Search size={17} />
             )}
           </button>
         </div>

@@ -33,6 +33,11 @@ class OrderService:
                         status_code=404,
                         detail=f"Sản phẩm có mã '{item.product_id}' không tồn tại hoặc đã ngừng kinh doanh."
                     )
+                if product.is_active is False or product.is_deleted is True:
+                    raise HTTPException(
+                        status_code=400,
+                        detail=f"Sản phẩm '{product.name}' đã ngừng kinh doanh và hiện không thể đặt mua."
+                    )
 
                 # Tìm phân loại biến thể phù hợp nếu khách có chọn size hoặc color
                 matching_variant = None

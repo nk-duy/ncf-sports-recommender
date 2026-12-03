@@ -26,32 +26,37 @@ export default function ProfileInfoSection({
 }: ProfileInfoSectionProps) {
   return (
     <>
-      <div className="flex flex-wrap items-center justify-between pb-3 border-b border-gray-200">
-        <div className="flex items-center gap-3">
-          <UserCircle2 className="text-blue-600" size={24} />
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-gray-200">
+        <div className="flex items-center gap-2.5">
+          <UserCircle2 className="text-blue-600 shrink-0" size={22} />
           <span className="text-lg font-bold text-gray-900">Thông tin cơ bản</span>
         </div>
-        <span className="text-xs font-semibold text-blue-700 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded mt-2 sm:mt-0">
-          Hồ sơ KADY Sports Club
-        </span>
+        <div className="flex items-center gap-2 flex-wrap">
+          <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full">
+            <CheckCircle2 size={13} /> Hoạt động
+          </span>
+          <span className="text-xs font-semibold text-blue-700 bg-blue-50 border border-blue-200 px-2.5 py-0.5 rounded-full">
+            Hồ sơ KADY Sports Club
+          </span>
+        </div>
       </div>
 
-      {/* Avatar preview */}
-      <div className="flex items-center gap-6 bg-gray-50 border border-gray-100 p-4 rounded-xl">
-        <div className="w-16 h-16 rounded-full bg-blue-600 flex items-center justify-center text-white text-xl font-bold shadow-sm shrink-0">
+      {/* Avatar preview - đồng bộ chữ viết tắt & màu nền với Header và Sidebar */}
+      <div className="flex items-center gap-5 bg-gray-50 border border-gray-100 p-4 rounded-xl">
+        <div className="w-16 h-16 rounded-full bg-blue-100 border border-blue-200 flex items-center justify-center text-blue-700 text-xl font-bold tracking-tight shadow-2xs shrink-0">
           {initials}
         </div>
         <div className="flex flex-col gap-1 min-w-0">
           <div className="flex items-center gap-3 flex-wrap">
             <button
               type="button"
-              className="px-4 py-1.5 rounded-lg bg-white border border-gray-200 text-gray-900 text-sm font-semibold hover:bg-gray-50 transition-colors shadow-sm flex items-center gap-2"
+              className="px-4 py-1.5 rounded-lg bg-white border border-gray-200 text-gray-900 text-sm font-semibold hover:bg-gray-50 transition-colors shadow-2xs flex items-center gap-2 cursor-pointer"
             >
-              <Upload size={16} className="text-blue-600" />
+              <Upload size={15} className="text-blue-600" />
               Thay đổi ảnh đại diện
             </button>
           </div>
-          <span className="text-sm text-gray-500">
+          <span className="text-xs sm:text-sm text-gray-500">
             Định dạng JPG, PNG tối đa 5MB. Kích thước đề nghị 400x400 px.
           </span>
         </div>
@@ -70,7 +75,7 @@ export default function ProfileInfoSection({
             value={fullName}
             onChange={(e) => setFullName(e.target.value)}
             placeholder="Nhập họ và tên..."
-            className="h-10 px-4 rounded-lg bg-white border border-gray-300 text-gray-900 text-base focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-transparent shadow-sm"
+            className="h-10 px-4 rounded-lg bg-white border border-gray-300 text-gray-900 text-sm sm:text-base focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-transparent shadow-2xs"
           />
         </div>
         <div className="flex flex-col gap-1.5">
@@ -78,16 +83,13 @@ export default function ProfileInfoSection({
             <span>
               Số điện thoại <span className="text-red-500">*</span>
             </span>
-            <span className="text-green-600 text-xs font-semibold flex items-center gap-1">
-              <CheckCircle2 size={14} /> Hoạt động
-            </span>
           </label>
           <input
             type="text"
             value={phone}
             onChange={(e) => setPhone(e.target.value)}
             placeholder="Nhập số điện thoại (VD: 0912345678)..."
-            className="h-10 px-4 rounded-lg bg-white border border-gray-300 text-gray-900 font-mono text-base focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-transparent shadow-sm"
+            className="h-10 px-4 rounded-lg bg-white border border-gray-300 text-gray-900 font-mono text-sm sm:text-base focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-transparent shadow-2xs"
           />
         </div>
       </div>
@@ -105,13 +107,8 @@ export default function ProfileInfoSection({
             type="email"
             value={email}
             disabled
-            className="h-10 px-4 rounded-lg bg-gray-100 border border-gray-200 text-gray-500 font-mono text-base cursor-not-allowed shadow-sm"
+            className="h-10 px-4 rounded-lg bg-gray-100 border border-gray-200 text-gray-500 font-mono text-sm sm:text-base cursor-not-allowed shadow-2xs"
           />
-        </div>
-        <div className="flex flex-col justify-end">
-          <p className="text-xs text-gray-500 pb-2">
-            Địa chỉ nhận hàng mặc định bên dưới sẽ được tự động điền khi bạn tiến hành thanh toán đơn hàng.
-          </p>
         </div>
       </div>
     </>

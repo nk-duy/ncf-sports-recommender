@@ -82,7 +82,10 @@ export function useAdminOrders() {
   }, []);
 
   useEffect(() => {
-    fetchOrders();
+    const timer = setTimeout(() => {
+      void fetchOrders();
+    }, 0);
+    return () => clearTimeout(timer);
   }, [fetchOrders]);
 
   const handleUpdateStatus = async (

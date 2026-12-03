@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { Star, X, CheckCircle2, Calendar, Package, ExternalLink, Image as ImageIcon, MessageSquare } from "lucide-react";
+import { Star, X, CheckCircle2, Calendar, ExternalLink } from "lucide-react";
 import type { ReviewingItem } from "./types";
 
 export interface SubmittedReviewData {
