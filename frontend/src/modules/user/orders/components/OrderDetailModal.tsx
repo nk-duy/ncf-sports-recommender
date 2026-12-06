@@ -5,15 +5,14 @@ import {
   MapPin,
   CreditCard,
   Package,
-  Star,
   AlertCircle,
   XCircle,
   RotateCcw,
-  CheckCircle,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { OrderData, ReviewingItem, normalizeOrderStatus } from "./types";
 import OrderStatusBadge from "./OrderStatusBadge";
+import OrderItemReviewButton from "./OrderItemReviewButton";
 import {
   SPORTS_ORDER_FALLBACK_IMG,
   reorderItemsToCart,
@@ -165,44 +164,13 @@ export default function OrderDetailModal({
                     <p className="text-xs text-gray-400">
                       {item.price.toLocaleString("vi-VN")} đ / cái
                     </p>
-                    {normStatus === "delivered" && !order.is_reviewed && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onOpenReview({
-                            productId: item.product_id,
-                            productName: item.product_name,
-                            size: item.size,
-                            color: item.color,
-                            imageUrl: item.image_url,
-                            orderId: order._id,
-                          });
-                        }}
-                        className="mt-1 inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-md bg-amber-50 text-amber-700 border border-amber-200 hover:bg-amber-100 transition-colors cursor-pointer"
-                      >
-                        <Star size={13} className="fill-amber-500 text-amber-500" />
-                        Đánh giá
-                      </button>
-                    )}
-
-                    {normStatus === "delivered" && order.is_reviewed && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onViewReview?.(order, {
-                            productId: item.product_id,
-                            productName: item.product_name,
-                            size: item.size,
-                            color: item.color,
-                            imageUrl: item.image_url,
-                            orderId: order._id,
-                          });
-                        }}
-                        className="mt-1 inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 transition-colors cursor-pointer"
-                      >
-                        <CheckCircle size={13} className="text-emerald-600" />
-                        Xem lại đánh giá
-                      </button>
+                    {normStatus === "delivered" && (
+                      <OrderItemReviewButton
+                        item={item}
+                        orderId={order._id}
+                        onReview={onOpenReview}
+                        onViewReview={onViewReview ? (target) => onViewReview(order, target) : undefined}
+                      />
                     )}
                   </div>
                 </div>

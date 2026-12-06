@@ -22,7 +22,7 @@
 | `GET` | `/products/` | Public | Lọc & phân trang sản phẩm | `page, limit, sport_type, product_type, brand, gender, sort_by, min_price, max_price` *(Hỗ trợ chọn nhiều môn qua dấu phẩy: `sport_type=Đá bóng,Cầu lông`)* | `{ items: Product[], total, page, total_pages }` |
 | `GET` | `/products/{id}` | Public | Chi tiết sản phẩm theo UUID hoặc ID | URL param: `id` | `ProductDetailResponse` |
 | `POST` | `/products/` | Admin | Tạo mới sản phẩm thể thao | `ProductCreateSchema` | `Product` |
-| `PUT` | `/products/{id}` | Admin | Cập nhật thông tin sản phẩm | URL param `id`, `ProductUpdateSchema` | `Product` |
+| `PUT` | `/products/{id}` | Admin | Cập nhật trường được gửi và lưu lịch sử | URL param `id`, `ProductUpdateSchema`; gửi `expected_inventory_version` khi sửa tồn kho hoặc biến thể | `Product`; trả `409` nếu phiên bản tồn kho đã đổi. |
 | `DELETE`| `/products/{id}` | Admin | Xóa mềm hoặc ẩn sản phẩm | URL param `id` | `{ success: true, message }` |
 
 ---
@@ -47,11 +47,13 @@
 
 | Method | Endpoint | Quyền | Mô tả | Request Body / Params | Response |
 |---|---|---|---|---|---|
-| `POST` | `/orders/` | Public / User | Đặt hàng mới | `OrderCreateSchema` (`items`, `customer_info`, `shipping_method`, `payment_method`, `voucher_code?`) | `OrderResponse` (`order_id`, `tracking_code`, `total_amount`) |
-| `GET` | `/orders/{id}` | Bearer Token | Xem chi tiết đơn hàng | URL param `id` | `OrderDetail` |
-| `GET` | `/orders/track/{tracking_code}`| Public | Tra cứu công khai tiến độ giao hàng | URL param `tracking_code` | `OrderTrackingInfo` (`status`, `timeline`, `items`) |
+| `POST` | `/orders/quote` | Public | Tính trước tổng thanh toán từ danh mục hiện tại | `items` (`product_id`, `quantity`, `size?`, `color?`), `shipping_id?`, `voucher_code?` | `item_prices`, `subtotal`, `shipping_fee`, `discount_amount`, `total_amount`, `voucher_code` được áp dụng, `voucher_warning` nếu mã chưa áp dụng được. |
+| `POST` | `/orders/` | Public / User | Đặt hàng và giữ kho trong transaction | `customer_name`, `customer_phone`, `customer_address`, `items` (`product_id`, `quantity`, `size?`, `color?`), `shipping_id?`, `payment_method`, `voucher_code?`, `expected_total?`. Header `Idempotency-Key` (UUIDv4) dùng lại cho cùng lần xác nhận. | `order_id`, `total_amount`, `payment_method`, `payment_reference`, `guest_token`. Gửi lại cùng khóa và cùng nội dung trả về đơn đã tạo. Trả `409` nếu giá thay đổi hoặc cùng khóa được dùng với nội dung khác. |
+| `GET` | `/orders/{id}` | Chủ đơn / Admin / Khách có mã truy cập | Xem chi tiết và theo dõi đơn | Bearer token hoặc header `X-Order-Token` nhận khi đặt đơn khách | `OrderDetail` |
 | `GET` | `/orders/my-orders` | Bearer Token | Lấy danh sách đơn của người dùng | Header: `Authorization: Bearer <token>` | `Order[]` |
-| `PATCH`| `/orders/{id}/status` | Admin | Cập nhật trạng thái đơn (Chờ xác nhận $\rightarrow$ Đang giao $\rightarrow$ Hoàn thành) | `{ status: "shipping" / "completed" / "cancelled" }` | `Order` |
+| `PUT` | `/orders/{id}/cancel` | Chủ đơn / Admin | Hủy đơn đang chờ duyệt và hoàn kho, voucher | `id` | `order_id`, `new_status`, `rejection_reason` |
+| `PUT` | `/orders/{id}/status` | Admin | Cập nhật xử lý đơn | `status`, `rejection_reason?`, `tracking_code?`, `carrier?` | `order_id`, `new_status`, `payment_status`, `paid_at`, thông tin giao vận |
+| `PUT` | `/orders/{id}/payment-status` | Admin | Đối soát thanh toán | `payment_status` (`unpaid`, `paid`, `refunded`), `transaction_id?`, `payment_note?` | `order_id`, trạng thái và thông tin thanh toán |
 
 ---
 
@@ -74,9 +76,10 @@
 
 ## 7. Supporting Endpoints
 
-- **Vouchers (`/vouchers`):** Tra cứu voucher khả dụng, kiểm tra tính hợp lệ và chiết khấu.
-- **Reviews (`/reviews`):** Đánh giá sản phẩm (rating 1-5 sao, bình luận, avatar khách hàng).
+- **Vouchers (`/vouchers`):** Tra cứu voucher khả dụng, kiểm tra tính hợp lệ và chiết khấu. Trả `409` khi xóa voucher còn được đơn hàng tham chiếu, hoặc đổi mã voucher còn được đơn cũ tham chiếu bằng mã.
+- **Reviews (`/reviews`):** Đánh giá sản phẩm (rating 1-5 sao, bình luận, avatar khách hàng). Khi gửi `order_id`, đơn phải thuộc khách đang đăng nhập, đã giao và chứa sản phẩm được đánh giá. Chỉ chủ đơn được mở đánh giá theo mã đơn.
 - **Uploads (`/uploads`):** Tải ảnh sản phẩm hoặc banner lên server tĩnh `uploads/`.
 - **Banners (`/banners`):** Quản lý slider trang chủ và banner khuyến mãi thể thao.
 - **Customers (`/customers`):** Quản lý hồ sơ khách hàng, phân hạng thành viên và tổng chi tiêu.
 - **Attributes (`/attributes`):** Quản lý danh mục thuộc tính kích cỡ, màu sắc theo môn thể thao.
+- **Chatbot (`POST /chatbot/ask`):** Nhận `message`, `language`, `cart_item_ids?`, `current_product_id?` và `preferred_gender?`. Gửi lại `search_context` hoặc `size_context` từ phản hồi trước khi cần giữ bộ lọc hoặc bổ sung số đo. Phản hồi gồm `intent`, `reply`, các sản phẩm, voucher và gợi ý nhắn tiếp. Thẻ sản phẩm có tồn kho từng biến thể và lựa chọn size/màu khớp câu hỏi nếu có.

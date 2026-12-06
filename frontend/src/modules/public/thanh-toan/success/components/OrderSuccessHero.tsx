@@ -79,7 +79,7 @@ export default function OrderSuccessHero({ order }: { order?: PublicOrderData | 
 
       <div className="relative z-10 inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/30 text-emerald-300 text-[11px] font-semibold tracking-wide mb-2">
         <ShieldCheck size={13} />
-        <span>GIAO DỊCH ĐÃ ĐƯỢC XÁC THỰC THÀNH CÔNG</span>
+        <span>ĐƠN HÀNG ĐÃ ĐƯỢC TIẾP NHẬN</span>
       </div>
 
       <h1 className="relative z-10 text-xl md:text-2xl font-bold text-balance text-white tracking-tight mb-1.5">

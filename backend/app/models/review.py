@@ -1,4 +1,5 @@
 from beanie import Document, Indexed
+from bson import ObjectId
 from pydantic import Field
 from typing import Optional, List
 from datetime import datetime
@@ -20,6 +21,10 @@ class Review(Document):
     images: List[str] = Field(default_factory=list, description="Hình ảnh đính kèm của người dùng")
     is_hidden: bool = Field(False, description="Ẩn đánh giá vi phạm bởi Quản trị viên")
     order_id: Optional[str] = Field(None, description="Mã đơn hàng liên quan")
+
+    @property
+    def has_verified_purchase(self) -> bool:
+        return self.verified_purchase and self.order_id is not None and ObjectId.is_valid(self.order_id)
 
     class Settings:
         name = "reviews"

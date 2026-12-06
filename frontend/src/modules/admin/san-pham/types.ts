@@ -39,6 +39,7 @@ export interface AdminProductItem {
   image_url: string;
   images?: string[];
   stock?: number;
+  inventory_version?: number;
   rating?: number;
   reviews_count?: number;
   reviewsCount?: number;

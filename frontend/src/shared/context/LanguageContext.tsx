@@ -667,7 +667,6 @@ export const dictionary: Translations = {
   },
   'chatbot.voucher.copy': { vi: 'Sao chép', en: 'Copy' },
   'chatbot.voucher.copied': { vi: 'Đã chép', en: 'Copied' },
-  'chatbot.card.match': { vi: 'Phù hợp', en: 'Match' },
   'chatbot.card.add': { vi: 'Thêm', en: 'Add' },
   'chatbot.card.add_title': { vi: 'Thêm nhanh vào giỏ', en: 'Quick add to cart' },
   'chatbot.card.view': { vi: 'Xem', en: 'View' },

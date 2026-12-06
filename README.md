@@ -71,7 +71,9 @@ graph TD
 ### Yêu cầu Tiên quyết
 * **Node.js:** 20.x hoặc 22.x LTS
 * **Python:** 3.10, 3.11 hoặc 3.12/3.14
-* **MongoDB:** Đang chạy tại `mongodb://localhost:27017`
+* **MongoDB:** Dùng MongoDB Atlas hoặc replica set để chạy đặt hàng, hủy đơn và đối soát thanh toán. Các thao tác này dùng transaction nhiều document.
+
+Với replica set phát triển đặt tên `rs0` trên máy cục bộ, đặt `MONGODB_URI="mongodb://127.0.0.1:27017/?replicaSet=rs0"` trong `backend/.env`. Dùng đúng tên replica set đã cấu hình, hoặc URI kết nối do Atlas cung cấp. [Cấu hình replica set để phát triển](https://www.mongodb.com/docs/manual/tutorial/convert-standalone-to-replica-set/).
 
 ### Bước 1: Khởi động Backend
 ```powershell
@@ -101,6 +103,9 @@ npm run dev
 *Truy cập ứng dụng web tại: `http://localhost:3000`.*
 
 ### Bước 3: Huấn luyện lại mô hình NCF (Tùy chọn)
+
+Chạy bước này trước khi lấy số liệu cho báo cáo. Quy trình hiện tại giữ lại sản phẩm tương tác cuối của từng người dùng và chỉ lấy ngữ cảnh từ lịch sử huấn luyện. Dashboard sẽ hiện trạng thái chờ đánh giá lại nếu chỉ có chỉ số từ quy trình cũ.
+
 ```powershell
 cd d:\Projects\ncf-sports-recommender\backend
 .\venv\Scripts\Activate.ps1

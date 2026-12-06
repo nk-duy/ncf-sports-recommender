@@ -19,7 +19,9 @@ import {
 import type {
   ChatbotApiResponse,
   ChatbotProductCardData,
+  ChatbotSearchContext,
   ChatbotSizeAdviceData,
+  ChatbotSizeContext,
   ChatbotTabType,
   ChatTurn,
   SalutationType,
@@ -50,14 +52,18 @@ export function useProductAdvisorChatbot(isOpen: boolean) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const turnSeqRef = useRef<number>(0);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const askControllerRef = useRef<AbortController | null>(null);
+  const searchContextRef = useRef<ChatbotSearchContext | null>(null);
+  const sizeContextRef = useRef<ChatbotSizeContext | null>(null);
 
   // Tự điền tên gọi từ hồ sơ người dùng đang đăng nhập nếu khách chưa gõ tay
   const defaultGivenName = extractGivenName(user?.full_name, user?.username);
   const effectiveNameInput = draftName !== null ? draftName : savedProfile?.name || defaultGivenName;
 
-  // Dọn timer copy voucher khi unmount
+  // Dọn yêu cầu tư vấn và timer copy voucher khi unmount.
   useEffect(() => {
     return () => {
+      askControllerRef.current?.abort();
       if (copyTimerRef.current) {
         clearTimeout(copyTimerRef.current);
       }
@@ -97,7 +103,12 @@ export function useProductAdvisorChatbot(isOpen: boolean) {
   }, []);
 
   const handleResetTurns = useCallback(() => {
+    askControllerRef.current?.abort();
+    askControllerRef.current = null;
+    searchContextRef.current = null;
+    sizeContextRef.current = null;
     setTurns([]);
+    setIsTyping(false);
   }, []);
 
   const handleSaveProfile = useCallback(
@@ -137,7 +148,9 @@ export function useProductAdvisorChatbot(isOpen: boolean) {
   const sendMessage = useCallback(
     async (rawText: string) => {
       const trimmed = rawText.trim();
-      if (!trimmed || isTyping) return;
+      if (!trimmed || askControllerRef.current) return;
+      const controller = new AbortController();
+      askControllerRef.current = controller;
 
       if (activeTab !== 'consult') {
         setActiveTab('consult');
@@ -169,12 +182,15 @@ export function useProductAdvisorChatbot(isOpen: boolean) {
         const res = await fetch(`${apiUrl}/chatbot/ask`, {
           method: 'POST',
           headers,
+          signal: controller.signal,
           body: JSON.stringify({
             message: trimmed,
             cart_item_ids: cartIds,
             current_product_id: currentProductId,
             language,
             preferred_gender: preferredGender ?? null,
+            search_context: searchContextRef.current,
+            size_context: sizeContextRef.current,
           }),
         });
 
@@ -183,6 +199,9 @@ export function useProductAdvisorChatbot(isOpen: boolean) {
         }
 
         const data = (await res.json()) as ChatbotApiResponse;
+        if (controller.signal.aborted) return;
+        if (data.search_context) searchContextRef.current = data.search_context;
+        sizeContextRef.current = data.size_context ?? null;
         const botTurn: ChatTurn = {
           id: nextTurnId('b'),
           role: 'bot',
@@ -195,6 +214,7 @@ export function useProductAdvisorChatbot(isOpen: boolean) {
         };
         setTurns((prev) => [...prev, botTurn]);
       } catch {
+        if (controller.signal.aborted) return;
         setTurns((prev) => [
           ...prev,
           {
@@ -204,10 +224,13 @@ export function useProductAdvisorChatbot(isOpen: boolean) {
           },
         ]);
       } finally {
-        setIsTyping(false);
+        if (askControllerRef.current === controller) {
+          askControllerRef.current = null;
+          setIsTyping(false);
+        }
       }
     },
-    [isTyping, activeTab, nextTurnId, cartItems, currentProductId, language, preferredGender, t]
+    [activeTab, nextTurnId, cartItems, currentProductId, language, preferredGender, t]
   );
 
   const handleOpenQuickAdd = useCallback(

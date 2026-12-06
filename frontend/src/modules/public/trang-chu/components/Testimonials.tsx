@@ -17,37 +17,11 @@ interface FeaturedReview {
   rating: number;
   comment: string;
   timestamp: string;
+  verified_purchase?: boolean;
 }
 
 const DEFAULT_AVATAR_URL =
   'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80';
-
-const FALLBACK_TESTIMONIALS: FeaturedReview[] = [
-  {
-    id: '1',
-    user_name: 'Nguyễn Minh Tuấn',
-    avatar_url: DEFAULT_AVATAR_URL,
-    rating: 5,
-    comment:
-      'Sản phẩm chất lượng cực kỳ tốt! Mình đã mua vợt ở KADY và rất hài lòng. Giao hàng nhanh, đóng gói cẩn thận, đúng hàng chính hãng.',
-    product_id: '',
-    product_name: 'Vợt Pickleball Pro T700',
-    brand: 'Selkirk',
-    timestamp: '2026-10-08T10:00:00Z',
-  },
-  {
-    id: '2',
-    user_name: 'Trần Thị Bảo Châu',
-    avatar_url: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&auto=format&fit=crop&q=80',
-    rating: 5,
-    comment:
-      'KADY có đa dạng sản phẩm, giá tốt hơn nhiều chỗ khác mà vẫn đảm bảo chính hãng. Giày chạy rất êm chân, bám sân cực kỳ tốt!',
-    product_id: '',
-    product_name: 'Giày Thể Thao Đa Năng',
-    brand: 'Yonex',
-    timestamp: '2026-10-07T14:30:00Z',
-  },
-];
 
 function Stars({ count }: { count: number }) {
   return (
@@ -65,7 +39,7 @@ function Stars({ count }: { count: number }) {
 
 export default function Testimonials() {
   const { language, t: translate } = useLanguage();
-  const [reviews, setReviews] = useState<FeaturedReview[]>(FALLBACK_TESTIMONIALS);
+  const [reviews, setReviews] = useState<FeaturedReview[]>([]);
   const [current, setCurrent] = useState(0);
   const [animating, setAnimating] = useState(false);
 
@@ -81,7 +55,7 @@ export default function Testimonials() {
         }
       })
       .catch((err) => {
-        console.warn('Cannot fetch featured reviews, using fallback:', err);
+        console.warn('Cannot fetch featured reviews:', err);
       });
   }, []);
 
@@ -104,6 +78,7 @@ export default function Testimonials() {
   }, [reviews.length, go]);
 
   const t = reviews[current] || reviews[0];
+  if (!t) return null;
 
   const formatDate = (dateStr?: string) => {
     if (!dateStr) return '';
@@ -156,10 +131,12 @@ export default function Testimonials() {
                   }}
                 />
                 <Stars count={t.rating} />
-                <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-600 mt-2 bg-emerald-50 px-2 py-0.5 rounded-full">
-                  <CheckCircle2 size={12} />
-                  {translate('home.reviews.verified_buyer')}
-                </span>
+                {t.verified_purchase && (
+                  <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-600 mt-2 bg-emerald-50 px-2 py-0.5 rounded-full">
+                    <CheckCircle2 size={12} />
+                    {translate('home.reviews.verified_buyer')}
+                  </span>
+                )}
               </div>
 
               <div className="flex-1 min-w-0">
@@ -170,9 +147,6 @@ export default function Testimonials() {
                 <div className="flex flex-wrap items-end justify-between gap-3 pt-3 border-t border-slate-100">
                   <div>
                     <p className="font-black text-slate-900 text-sm sm:text-base">{t.user_name}</p>
-                    <p className="text-xs text-slate-400 font-medium">
-                      {translate('home.reviews.verified_customer')}
-                    </p>
                   </div>
 
                   <div className="text-right">

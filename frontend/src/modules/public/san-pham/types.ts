@@ -42,6 +42,7 @@ export interface RawReviewResponse {
   images?: string[];
   size_bought?: string;
   color_bought?: string;
+  verified_purchase?: boolean;
 }
 
 export interface RawRecommendationItem {

@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { notifications } from "@mantine/notifications";
 import { useAuthStore } from "@/shared/store/authStore";
-import type { OrderData, ReviewingItem } from "../components/types";
+import { markOrderProductReviewed, type OrderData, type ReviewingItem } from "../components/types";
 import type { SubmittedReviewData } from "../components/ViewReviewModal";
 import { reorderItemsToCart } from "../utils/reorderHelper";
 
@@ -187,8 +187,9 @@ export function useOrderDetail(id: string) {
         });
 
         // Ẩn hoàn toàn nút Đánh giá sản phẩm của đơn hàng đó
-        if (order && reviewingItem.orderId && order._id === reviewingItem.orderId) {
-          setOrder({ ...order, is_reviewed: true });
+        if (reviewingItem.orderId) {
+          const { orderId, productId } = reviewingItem;
+          setOrder((prev) => prev?._id === orderId ? markOrderProductReviewed(prev, productId) : prev);
         }
         setReviewingItem(null);
         setReviewTitle("");

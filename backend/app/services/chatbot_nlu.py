@@ -1,11 +1,13 @@
 from dataclasses import dataclass
+from datetime import datetime, timezone
+from decimal import Decimal
 import re
 import unicodedata
 from typing import Any, Dict, List, Optional, Tuple
 
-from app.models.product import Product
+from app.core.commerce import active_discount_percent, discounted_vnd, round_vnd
+from app.models.product import Product, ProductVariant
 from app.schemas.chatbot import ChatbotProductCard
-from app.services.product_service import ProductService
 
 NON_PRODUCT_HOMOGRAPHS: Tuple[str, ...] = (
     "tat ca",
@@ -164,6 +166,7 @@ class ParsedChatbotEntities:
     detected_product_type: Optional[str]
     specific_kw: Optional[str]
     requested_size: Optional[str]
+    requested_color: Optional[str]
     min_price: Optional[float]
     max_price: Optional[float]
     body_metrics: Dict[str, Any]
@@ -203,69 +206,132 @@ def _match_alias(entity_text: str, alias_table: List[Tuple[str, Tuple[str, ...]]
     return None
 
 
-def _parse_money_token(num_str: str, unit_str: str) -> float:
-    clean_num = num_str.replace(",", ".").strip()
-    val = float(clean_num)
-    u = unit_str.lower().strip()
-    if u in ("tr", "trieu", "củ", "cu", "m"):
-        return val * 1_000_000
-    if u in ("k", "nghin", "ngan"):
-        return val * 1_000
+MONEY_NUMBER = r"(?:\d{1,3}(?:[.,]\d{3})+|\d+(?:[.,]\d+)?)"
+MONEY_UNIT = r"(?:trieu|tr|nghin|ngan|ng|vnd|dong|cu|k|d|m)"
+COMPACT_MONEY = r"\d+\s*(?:trieu|tr|m)\s*\d{1,2}"
+MONEY_TOKEN = rf"(?:{COMPACT_MONEY}|{MONEY_NUMBER}(?:\s*{MONEY_UNIT})?)(?![a-z0-9])"
+PRICE_MODIFIERS = (
+    ("upper", r"duoi|nho hon|thap hon|toi da|khong qua|under|below|max|<=?"),
+    ("lower", r"tren|lon hon|cao hon|it nhat|over|above|tu|>=?"),
+    ("around", r"tam|khoang|gia|gan|around|about|budget"),
+)
+
+
+def _parse_money_token(token: str, implied_unit: str = "") -> tuple[float, str]:
+    compact = re.fullmatch(r"(\d+)\s*(?:trieu|tr|m)\s*(\d{1,2})", token.strip())
+    if compact:
+        return float(f"{compact[1]}.{compact[2]}") * 1_000_000, "tr"
+    parsed = re.fullmatch(rf"({MONEY_NUMBER})\s*({MONEY_UNIT})?", token.strip())
+    number, own_unit = parsed[1], parsed[2]
+    grouped = re.fullmatch(r"\d{1,3}(?:[.,]\d{3})+", number)
+    val = float(re.sub(r"[.,]", "", number) if grouped else number.replace(",", "."))
+    unit = own_unit or (implied_unit if not grouped and val < 1_000 else "")
+    if unit in ("tr", "trieu", "cu", "m"):
+        return val * 1_000_000, unit
+    if unit in ("k", "nghin", "ngan", "ng"):
+        return val * 1_000, unit
+    if unit or grouped:
+        return val, unit or "vnd"
     if val < 100:
-        return val * 1_000_000
-    if val < 1000:
-        return val * 1_000
-    return val
+        return val * 1_000_000, ""
+    if val < 1_000:
+        return val * 1_000, ""
+    return val, ""
+
+
+def _extract_price_details(
+    text: str,
+) -> tuple[Optional[float], Optional[float], Optional[tuple[int, int]]]:
+    range_match = re.search(
+        rf"(?<![a-z0-9])(?:(tu|from)\s+)?({MONEY_TOKEN})\s*(?:den|toi|-|~|to)\s*({MONEY_TOKEN})",
+        text,
+    )
+    if range_match:
+        prefix, first, second = range_match.groups()
+        left, left_unit = _parse_money_token(first)
+        right, right_unit = _parse_money_token(second)
+        # Kích cỡ như 42-43 không phải là khoảng giá.
+        if prefix or (left_unit or right_unit) or all(len(s.strip()) >= 4 for s in (first, second)):
+            if not left_unit and right_unit:
+                left, _ = _parse_money_token(first, right_unit)
+            if not right_unit and left_unit:
+                right, _ = _parse_money_token(second, left_unit)
+            return min(left, right), max(left, right), range_match.span()
+
+    for mode, aliases in PRICE_MODIFIERS:
+        match = re.search(rf"(?<![a-z0-9])(?:{aliases})\s*({MONEY_TOKEN})", text)
+        if not match:
+            continue
+        amount, _ = _parse_money_token(match[1])
+        if mode == "upper":
+            return None, amount, match.span()
+        if mode == "lower":
+            return amount, None, match.span()
+        return round(amount * 0.7), round(amount * 1.35), match.span()
+
+    currency = r"(?:trieu|tr|nghin|ngan|ng|vnd|dong|cu|k|d)"
+    standalone = re.search(
+        rf"(?<![a-z0-9])(\d+\s*(?:trieu|tr)\s*\d{{1,2}}|{MONEY_NUMBER}\s*{currency})(?![a-z0-9])",
+        text,
+    )
+    if standalone:
+        amount, _ = _parse_money_token(standalone[1])
+        return None, amount, standalone.span()
+    return None, None, None
 
 
 def extract_price_range(raw_text: str) -> Tuple[Optional[float], Optional[float]]:
-    """Trích xuất khoảng giá linh hoạt từ câu hỏi tự nhiên (VD: 'dưới 1tr5', 'từ 500k đến 2 triệu')."""
-    s = strip_accents(raw_text)
-    s = re.sub(r"(\d+)\s*(?:tr|trieu|m)\s*(\d{1,2})\b", lambda m: f"{m.group(1)}.{m.group(2)}tr", s)
-    s = re.sub(r"(\d{1,3})\.(\d{3})\.(\d{3})", r"\1\2\3", s)
-    s = re.sub(r"(\d{3})\.(\d{3})\b", r"\1\2", s)
+    """Trích xuất ngân sách dạng 1tr5, 1m2, 1.200.000đ hoặc 500000."""
+    lower, upper, _ = _extract_price_details(strip_accents(raw_text))
+    return lower, upper
 
-    range_match = re.search(
-        r"(?:tu|from)?\s*(\d+(?:[.,]\d+)?)\s*(tr|trieu|m|k|nghin|ngan|d|dong|vnd)?\s*(?:den|toi|-|~|to)\s*(\d+(?:[.,]\d+)?)\s*(tr|trieu|m|k|nghin|ngan|d|dong|vnd)",
-        s,
-    )
-    if range_match:
-        u2 = range_match.group(4) or ""
-        u1 = range_match.group(2) or u2
-        p1 = _parse_money_token(range_match.group(1), u1)
-        p2 = _parse_money_token(range_match.group(3), u2)
-        return (min(p1, p2), max(p1, p2))
 
-    under_match = re.search(
-        r"(?:duoi|nho hon|thap hon|toi da|khong qua|do lai|tro xuong|<|<=|under|below|max)\s*(\d+(?:[.,]\d+)?)\s*(tr|trieu|m|k|nghin|ngan|d|dong|vnd)",
-        s,
-    )
-    if under_match:
-        return (None, _parse_money_token(under_match.group(1), under_match.group(2)))
+COLOR_ALIASES = {
+    "den": ("den", "black"),
+    "trang": ("trang", "white"),
+    "xanh navy": ("xanh navy", "xanh dam", "navy blue", "navy"),
+    "xanh duong": ("xanh duong", "xanh lam", "blue"),
+    "xanh la": ("xanh la", "green"),
+    "xanh": ("xanh",),
+    "do": ("do", "red"),
+    "hong": ("hong", "pink"),
+    "vang": ("vang", "yellow"),
+    "tim": ("tim", "purple"),
+    "cam": ("cam", "orange"),
+    "xam": ("xam", "ghi", "gray", "grey"),
+    "be": ("be", "kem", "beige", "cream"),
+    "nau": ("nau", "brown"),
+}
+ENGLISH_COLORS = {
+    "black", "white", "navy blue", "navy", "blue", "green", "red", "pink",
+    "yellow", "purple", "orange", "gray", "grey", "beige", "cream", "brown",
+}
+COLOR_LABELS_VI = {
+    "den": "đen", "trang": "trắng", "xanh duong": "xanh dương", "xanh la": "xanh lá",
+    "do": "đỏ", "hong": "hồng", "vang": "vàng", "tim": "tím", "xam": "xám", "nau": "nâu",
+}
 
-    over_match = re.search(
-        r"(?:tren|lon hon|cao hon|ít nhat|it nhat|>|>=|over|above|tu)\s*(\d+(?:[.,]\d+)?)\s*(tr|trieu|m|k|nghin|ngan|d|dong|vnd)(?:\s*tro len)?",
-        s,
-    )
-    if over_match:
-        return (_parse_money_token(over_match.group(1), over_match.group(2)), None)
 
-    around_match = re.search(
-        r"(?:tam|khoang|gia|gan|around|about)\s*(\d+(?:[.,]\d+)?)\s*(tr|trieu|m|k|nghin|ngan|d|dong|vnd)",
-        s,
-    )
-    if around_match:
-        mid = _parse_money_token(around_match.group(1), around_match.group(2))
-        return (round(mid * 0.7), round(mid * 1.35))
+def color_label(color: str, lang: str) -> str:
+    if lang == "vi":
+        return COLOR_LABELS_VI.get(color, color)
+    return next((alias for alias in COLOR_ALIASES.get(color, ()) if alias in ENGLISH_COLORS), color)
 
-    return (None, None)
+
+def extract_requested_color(entity_text: str) -> Optional[str]:
+    for color, aliases in COLOR_ALIASES.items():
+        phrases = tuple(f"mau {alias}" for alias in aliases)
+        english = tuple(alias for alias in aliases if alias in ENGLISH_COLORS)
+        if has_phrase(entity_text, phrases + english):
+            return color
+    return None
 
 
 def extract_requested_size(raw_text: str) -> Optional[str]:
     """Trích xuất kích cỡ sản phẩm có sẵn trong câu tìm kiếm (VD: 'size 42', 'cỡ M', 'size XL')."""
     s = strip_accents(raw_text)
     m = re.search(
-        r"\b(?:size|co)\s*(3[5-9](?:[.,]5)?|4[0-6](?:[.,]5)?|xxs|xs|xxl|2xl|xl|s|m|l)\b",
+        r"\b(?:size|co|eu)\s*(?:eu\s+)?(3[5-9](?:[.,]5)?|4[0-6](?:[.,]5)?|xxs|xs|xxl|2xl|xl|s|m|l)\b",
         s,
     )
     if not m:
@@ -274,10 +340,12 @@ def extract_requested_size(raw_text: str) -> Optional[str]:
     return "XXL" if val == "2XL" else val
 
 
-def extract_body_metrics(raw_text: str, default_gender: Optional[str] = None) -> Dict[str, Any]:
+def extract_body_metrics(
+    raw_text: str, default_gender: Optional[str] = None, *, without_price: str | None = None
+) -> Dict[str, Any]:
     """Trích xuất chiều cao (cm), cân nặng (kg), chiều dài bàn chân (cm) và giới tính an toàn."""
     raw_lower = (raw_text or "").lower()
-    s = strip_accents(raw_text)
+    s = without_price if without_price is not None else strip_accents(raw_text)
     explicit_gender: Optional[str] = None
 
     # Ưu tiên dấu tiếng Việt chính xác & cụm ngữ cảnh rõ ràng để tránh nhầm 'vớ' thành 'vợ', 'ảnh' thành 'anh'
@@ -293,7 +361,7 @@ def extract_body_metrics(raw_text: str, default_gender: Optional[str] = None) ->
         ),
     ):
         explicit_gender = "nu"
-    elif has_male_accent or has_phrase(
+    elif has_male_accent or s == "nam" or has_phrase(
         s,
         (
             "cho nam", "do nam", "giay nam", "ao nam", "quan nam",
@@ -350,10 +418,15 @@ def extract_body_metrics(raw_text: str, default_gender: Optional[str] = None) ->
 
 def parse_chatbot_message(raw_msg: str, preferred_gender: Optional[str]) -> ParsedChatbotEntities:
     """Phân tích đồng thời toàn bộ thực thể từ tin nhắn người dùng."""
-    norm_msg = f" {strip_accents(raw_msg)} "
+    normalized = strip_accents(raw_msg)
+    norm_msg = f" {normalized} "
     entity_msg = sanitize_for_entity_match(norm_msg)
-    min_price, max_price = extract_price_range(raw_msg)
-    body_metrics = extract_body_metrics(raw_msg, default_gender=preferred_gender)
+    min_price, max_price, price_span = _extract_price_details(normalized)
+    without_price = normalized
+    if price_span is not None:
+        start, end = price_span
+        without_price = f"{normalized[:start]} {normalized[end:]}"
+    body_metrics = extract_body_metrics(raw_msg, default_gender=preferred_gender, without_price=without_price)
     has_body_metrics = any(body_metrics[k] is not None for k in ("height_cm", "weight_kg", "foot_cm"))
 
     return ParsedChatbotEntities(
@@ -362,6 +435,7 @@ def parse_chatbot_message(raw_msg: str, preferred_gender: Optional[str]) -> Pars
         detected_product_type=_match_alias(entity_msg, PRODUCT_TYPE_ALIASES),
         specific_kw=_match_alias(entity_msg, SPECIFIC_ITEM_KEYWORDS),
         requested_size=extract_requested_size(raw_msg),
+        requested_color=extract_requested_color(entity_msg),
         min_price=min_price,
         max_price=max_price,
         body_metrics=body_metrics,
@@ -411,53 +485,72 @@ def calculate_shoe_size(cm: float) -> Tuple[str, str]:
     return ("45", "11.5")
 
 
-def has_size_in_stock(prod: Product, tokens: List[str]) -> bool:
-    """Kiểm tra sản phẩm có tồn kho thực tế cho đúng size tư vấn hay không."""
-    upper_tokens = {t.strip().upper() for t in tokens if t}
-    if not upper_tokens or (prod.stock or 0) <= 0:
+def normalize_size(size: str | None) -> str:
+    value = (size or "").strip().upper().replace(",", ".").removeprefix("EU ").strip()
+    return "XXL" if value == "2XL" else value
+
+
+def _matches_color(color: str | None, requested_color: str) -> bool:
+    aliases = COLOR_ALIASES.get(requested_color, (requested_color,))
+    return has_phrase(strip_accents(color or ""), aliases)
+
+
+def get_available_variants(
+    product: Product, size: str | None = None, color: str | None = None
+) -> list[ProductVariant]:
+    if (product.stock or 0) <= 0:
+        return []
+    return [
+        variant for variant in product.variants or []
+        if variant.stock > 0
+        and (not size or normalize_size(variant.size) == normalize_size(size))
+        and (not color or _matches_color(variant.color, color))
+    ]
+
+
+def matches_available_options(product: Product, size: str | None, color: str | None) -> bool:
+    if (product.stock or 0) <= 0:
         return False
-    if prod.variants:
-        sized_variants = [v for v in prod.variants if (v.size or "").strip()]
-        if sized_variants:
-            return any(
-                (v.size or "").strip().upper() in upper_tokens and (v.stock or 0) > 0
-                for v in sized_variants
-            )
-    prod_sizes = {(s or "").strip().upper() for s in (prod.sizes or [])}
-    return bool(prod_sizes & upper_tokens)
-
-
-def compute_effective_price(prod: Product) -> float:
-    """Tính giá bán thực tế sau khi kiểm tra hạn giảm giá."""
-    ProductService._enforce_discount(prod)
-    disc = int(prod.discount_percent or 0)
-    raw = float(prod.price or 0.0)
-    return raw * (1.0 - disc / 100.0) if disc > 0 else raw
-
-
-def to_product_card(p: Product, default_reason: Optional[str] = None) -> ChatbotProductCard:
-    """Chuyển đổi Document Product sang schema thẻ sản phẩm ChatbotProductCard."""
-    ProductService._enforce_discount(p)
-    disc = int(p.discount_percent or 0)
-    raw_price = float(p.price or 0.0)
-    final_price = round(raw_price * (1.0 - disc / 100.0)) if disc > 0 else round(raw_price)
-    ai_exp = p.ai_explanation or {}
-    match_pct = int(ai_exp.get("match_percent") or 92)
-    reason = ai_exp.get("reason") or default_reason
-    return ChatbotProductCard(
-        product_id=p.product_id,
-        name=p.name,
-        price=round(raw_price),
-        discount_percent=disc,
-        final_price=final_price,
-        image_url=p.image_url,
-        sport_type=p.sport_type,
-        product_type=p.product_type,
-        rating=round(float(p.rating or 4.6), 1),
-        stock=int(p.stock if p.stock is not None else 20),
-        sizes=list(p.sizes or []),
-        colors=list(p.colors or []),
-        match_percent=match_pct,
-        ai_reason=reason,
+    if product.variants:
+        return bool(get_available_variants(product, size, color))
+    return (
+        (not size or any(normalize_size(item) == normalize_size(size) for item in product.sizes or []))
+        and (not color or any(_matches_color(item, color) for item in product.colors or []))
     )
 
+
+def product_base_price(product: Product, variant: ProductVariant | None = None) -> Decimal:
+    return Decimal(str(variant.price if variant and variant.price is not None else product.price))
+
+
+def compute_effective_price(
+    product: Product, variant: ProductVariant | None = None, *, now: datetime | None = None
+) -> int:
+    """Tính giá bán của phân loại theo cùng quy tắc với checkout."""
+    percent = active_discount_percent(product, now or datetime.now(timezone.utc))
+    return discounted_vnd(product_base_price(product, variant), percent)
+
+
+def to_product_card(
+    product: Product, variant: ProductVariant | None = None, *, now: datetime | None = None
+) -> ChatbotProductCard:
+    """Chuyển Document thành thẻ sản phẩm kèm các lựa chọn thực tế."""
+    now = now or datetime.now(timezone.utc)
+    return ChatbotProductCard(
+        product_id=product.product_id,
+        name=product.name,
+        price=round_vnd(product_base_price(product, variant)),
+        catalog_price=round_vnd(product_base_price(product)),
+        discount_percent=active_discount_percent(product, now),
+        final_price=compute_effective_price(product, variant, now=now),
+        image_url=product.image_url,
+        sport_type=product.sport_type,
+        product_type=product.product_type,
+        rating=round(product.rating, 1) if product.rating and product.reviews_count else None,
+        stock=product.stock or 0,
+        sizes=product.sizes or [],
+        colors=product.colors or [],
+        variants=product.variants or [],
+        preferred_size=variant.size if variant else None,
+        preferred_color=variant.color if variant else None,
+    )

@@ -2,19 +2,30 @@ import time
 from datetime import datetime, timezone
 from typing import Dict, List, Optional, Tuple
 
-from app.models.product import Product
+from app.core.commerce import (
+    SHIPPING_DISCOUNT,
+    SHIPPING_DISCOUNT_THRESHOLD,
+    SHIPPING_OPTIONS,
+    active_discount_percent,
+    shipping_fee,
+    voucher_availability,
+)
+from app.models.product import Product, ProductVariant
 from app.models.user import User
 from app.repositories.chatbot_repository import chatbot_repository
 from app.schemas.chatbot import (
     ChatbotMessageRequest,
     ChatbotResponse,
+    ChatbotSearchContext,
     ChatbotSizeAdvice,
+    ChatbotSizeContext,
     ChatbotVoucherCard,
 )
 from app.services.chatbot_nlu import (
     CROSS_SELL_INTENT_KEYWORDS,
     GREETING_KEYWORDS,
     ITEM_KEYWORD_EN_LABELS,
+    SPECIFIC_ITEM_KEYWORDS,
     PERSONAL_NCF_KEYWORDS,
     POLICY_INTENT_KEYWORDS,
     PRODUCT_TYPE_EN_LABELS,
@@ -26,14 +37,15 @@ from app.services.chatbot_nlu import (
     ParsedChatbotEntities,
     calculate_clothing_size,
     calculate_shoe_size,
+    color_label,
     compute_effective_price,
+    get_available_variants,
     has_phrase,
-    has_size_in_stock,
+    matches_available_options,
     parse_chatbot_message,
     strip_accents,
     to_product_card,
 )
-from app.services.product_service import ProductService
 from app.services.recommendation_service import RecommendationService, recommendation_service
 
 
@@ -72,6 +84,7 @@ class ChatbotService:
         interested_sports = set(user.interested_sports or []) if user else set()
         kw_norm = strip_accents(specific_keyword) if specific_keyword else ""
 
+        now = datetime.now(timezone.utc)
         scored: List[Tuple[float, Product]] = []
         for p in candidates:
             ncf_prob = ncf_scores.get(p.product_id, 0.55)
@@ -82,25 +95,9 @@ class ChatbotService:
             )
             kw_bonus = 0.30 if (kw_norm and kw_norm in strip_accents(p.name)) else 0.0
             rating_bonus = float(p.rating or 4.5) * 0.05
-            promo_bonus = 0.06 if (p.discount_percent or 0) > 0 else 0.0
+            promo_bonus = 0.06 if active_discount_percent(p, now) else 0.0
             total_score = ncf_prob + sport_bonus + kw_bonus + rating_bonus + promo_bonus
 
-            match_pct = min(
-                99,
-                max(84, int(84 + min(1.0, max(0.0, (total_score - 0.75) / 0.85)) * 15)),
-            )
-            reason = (
-                f"Phù hợp sở thích của bạn ({p.sport_type})"
-                if p.product_id in ncf_scores
-                else f"Đề xuất nổi bật môn {p.sport_type or 'Thể thao'}"
-            )
-            p.ai_explanation = {
-                "strategy": "chatbot_ncf_rerank",
-                "ncf_score": round(ncf_prob, 3),
-                "final_score": round(total_score, 3),
-                "match_percent": match_pct,
-                "reason": reason,
-            }
             scored.append((total_score, p))
 
         scored.sort(key=lambda item: item[0], reverse=True)
@@ -115,9 +112,11 @@ class ChatbotService:
         ncf_scores: Dict[str, float],
         context_product: Optional[Product],
         t0: float,
+        previous: ChatbotSizeContext | None = None,
+        preferred_gender: str | None = None,
     ) -> ChatbotResponse:
         """Luồng 1: Tư vấn chọn size quần áo / giày và lọc sản phẩm sẵn hàng đúng size."""
-        if not parsed.has_body_metrics:
+        if not parsed.has_body_metrics and previous is None:
             reply = (
                 "Để mình tính **Size chuẩn phom thể thao** cho bạn nhé! Bạn hãy nhắn cho mình:\n"
                 "• **Quần áo:** Giới tính + Chiều cao + Cân nặng *(VD: Nam cao 1m72 nặng 68kg)*\n"
@@ -141,18 +140,39 @@ class ChatbotService:
         height_cm = parsed.body_metrics["height_cm"]
         weight_kg = parsed.body_metrics["weight_kg"]
         foot_cm = parsed.body_metrics["foot_cm"]
-        gender = parsed.body_metrics["gender"]
+        gender = parsed.body_metrics["explicit_gender"] or (previous.gender if previous else None) or preferred_gender
+        if previous is not None:
+            height_cm = height_cm if height_cm is not None else previous.height_cm
+            weight_kg = weight_kg if weight_kg is not None else previous.weight_kg
+        target_sport = (
+            parsed.detected_sport
+            or (previous.sport_type if previous else None)
+            or (context_product.sport_type if context_product else None)
+        )
 
         cloth_size: Optional[str] = None
         shoe_eu: Optional[str] = None
         shoe_us: Optional[str] = None
         notes: List[str] = []
 
-        if height_cm is not None or weight_kg is not None:
-            h = height_cm if height_cm is not None else (170.0 if gender == "nam" else 160.0)
-            w = weight_kg if weight_kg is not None else (65.0 if gender == "nam" else 50.0)
-            cloth_size, c_note = calculate_clothing_size(gender, h, w, lang)
+        if height_cm is not None and weight_kg is not None and gender:
+            cloth_size, c_note = calculate_clothing_size(gender, height_cm, weight_kg, lang)
             notes.append(c_note)
+        elif foot_cm is None:
+            if height_cm is None:
+                reply = "Bạn cao bao nhiêu cm?" if lang == "vi" else "How tall are you in centimetres?"
+            elif weight_kg is None:
+                reply = "Bạn nặng bao nhiêu kg?" if lang == "vi" else "How much do you weigh in kilograms?"
+            else:
+                reply = "Bạn muốn chọn theo bảng size nam hay nữ?" if lang == "vi" else "Which size chart should I use, men's or women's?"
+            return ChatbotResponse(
+                intent="size_advice",
+                reply=reply,
+                size_context=ChatbotSizeContext(
+                    height_cm=height_cm, weight_kg=weight_kg, gender=gender, sport_type=target_sport
+                ),
+                latency_ms=self._elapsed_ms(t0),
+            )
 
         if foot_cm is not None:
             shoe_eu, shoe_us = calculate_shoe_size(foot_cm)
@@ -176,43 +196,31 @@ class ChatbotService:
         )
 
         primary_gender = "Nam" if gender == "nam" else "Nữ"
-        target_product_type = "Quần áo" if cloth_size else "Giày dép"
-        if cloth_size:
-            target_size_tokens = ["XXL", "2XL"] if cloth_size == "XXL" else [cloth_size]
+        target_product_type = parsed.detected_product_type
+        if target_product_type == "Giày dép" and shoe_eu:
+            target_size = shoe_eu
+        elif target_product_type == "Quần áo" and cloth_size:
+            target_size = cloth_size
+        elif cloth_size:
+            target_product_type, target_size = "Quần áo", cloth_size
         else:
-            base_eu = (shoe_eu or "").split(".")[0]
-            target_size_tokens = list(dict.fromkeys([t for t in (shoe_eu, base_eu) if t]))
+            target_product_type, target_size = "Giày dép", shoe_eu
 
-        target_sport = parsed.detected_sport or (context_product.sport_type if context_product else None)
-        candidate_pool = await chatbot_repository.find_products_for_size_advice(
+        candidates = await chatbot_repository.find_products_for_size_advice(
             product_type=target_product_type,
-            allowed_genders=[primary_gender, "Unisex"],
+            allowed_genders=self._allowed_genders(gender),
             target_sport=target_sport,
         )
-
-        exact_size_prods = [p for p in candidate_pool if has_size_in_stock(p, target_size_tokens)]
-        exact_size_prods.sort(key=lambda p: 0 if p.gender == primary_gender else 1)
-
-        other_in_stock_prods = [p for p in candidate_pool if not has_size_in_stock(p, target_size_tokens)]
-        other_in_stock_prods.sort(key=lambda p: 0 if p.gender == primary_gender else 1)
-
-        boosted_scores = dict(ncf_scores)
-        for p in candidate_pool:
-            base_sc = boosted_scores.get(p.product_id, 0.55)
-            boosted_scores[p.product_id] = base_sc + (0.08 if p.gender == primary_gender else 0.0)
-
-        ranked_exact = self._rank_and_deduplicate(
-            exact_size_prods, current_user, boosted_scores, target_sport=target_sport, top_k=4
+        criteria = ChatbotSearchContext(
+            sport_type=target_sport,
+            size=target_size,
+            color=parsed.requested_color,
+            min_price=parsed.min_price,
+            max_price=parsed.max_price,
         )
-        if len(ranked_exact) < 4 and other_in_stock_prods:
-            ranked_fallback = self._rank_and_deduplicate(
-                other_in_stock_prods, current_user, boosted_scores, target_sport=target_sport, top_k=4
-            )
-            ranked_prods = RecommendationService._filter_duplicate_recs(
-                ranked_exact + ranked_fallback, 4
-            )
-        else:
-            ranked_prods = ranked_exact
+        now = datetime.now(timezone.utc)
+        matching, chosen_variants = self._match_products(candidates, criteria, now)
+        ranked_prods = self._rank_and_deduplicate(matching, current_user, ncf_scores, target_sport=target_sport)
 
         parts_vi: List[str] = []
         parts_en: List[str] = []
@@ -223,16 +231,20 @@ class ChatbotService:
             parts_vi.append(f"giày thể thao **Size {shoe_eu} EU** (US {shoe_us})")
             parts_en.append(f"footwear **Size {shoe_eu} EU** (US {shoe_us})")
 
-        reply = (
-            f"Với số đo của bạn, KADY gợi ý bạn chọn {' và '.join(parts_vi)}. Dưới đây là các mẫu đang sẵn hàng phù hợp nhất với bạn:"
-            if lang == "vi"
-            else f"Based on your measurements, we recommend {' and '.join(parts_en)}. Here are top matching items in stock:"
-        )
+        if lang == "vi":
+            reply = f"Size tham khảo theo số đo của bạn là {' và '.join(parts_vi)}."
+            reply += " Đây là các mẫu có đúng phân loại còn hàng." if ranked_prods else " Hiện chưa tìm thấy mẫu còn hàng khớp size và các bộ lọc."
+        else:
+            reply = f"Estimated sizes: {' and '.join(parts_en)}."
+            reply += " These options are in stock." if ranked_prods else " No in-stock items match this size and the selected filters."
         return ChatbotResponse(
             intent="size_advice",
             reply=reply,
             size_advice=advice_obj,
-            products=[to_product_card(p) for p in ranked_prods],
+            products=[
+                to_product_card(product, chosen_variants.get(id(product)), now=now)
+                for product in ranked_prods
+            ],
             suggested_replies=(
                 ["Mã giảm giá hôm nay", "Gợi ý dành riêng cho bạn", "Giày chạy bộ dưới 2 triệu"]
                 if lang == "vi"
@@ -249,34 +261,40 @@ class ChatbotService:
         t0: float,
     ) -> ChatbotResponse:
         """Luồng 2: Tra cứu mã giảm giá đang hiệu lực kèm sản phẩm khuyến mãi nổi bật."""
-        now_utc = datetime.now(timezone.utc).replace(tzinfo=None)
+        now_utc = datetime.now(timezone.utc)
         db_vouchers = await chatbot_repository.find_active_vouchers()
         voucher_cards: List[ChatbotVoucherCard] = []
 
         for v in db_vouchers:
-            if v.valid_until and v.valid_until < now_utc:
-                continue
-            if v.usage_limit is not None and v.used_count >= v.usage_limit:
+            if voucher_availability(v, now_utc) is not None:
                 continue
             min_ord = float(v.min_order_value or 0)
+            minimum = self._format_vnd(min_ord, lang)
             if v.discount_type == "percent":
+                percent = f"{v.discount_value:g}%"
+                if lang == "vi":
+                    percent = percent.replace(".", ",")
                 desc = (
-                    f"Giảm {int(v.discount_value)}% cho đơn từ {int(min_ord):,}đ".replace(",", ".")
+                    f"Giảm {percent} cho đơn từ {minimum}"
                     if lang == "vi"
-                    else f"{int(v.discount_value)}% off orders from {int(min_ord):,}đ"
+                    else f"{percent} off orders from {minimum}"
                 )
             elif v.discount_type == "freeship":
                 desc = (
-                    f"Miễn phí vận chuyển cho đơn từ {int(min_ord):,}đ".replace(",", ".")
+                    f"Giảm phí vận chuyển cho đơn từ {minimum}"
                     if lang == "vi"
-                    else f"Free shipping on orders from {int(min_ord):,}đ"
+                    else f"Shipping discount on orders from {minimum}"
                 )
             else:
+                discount = self._format_vnd(v.discount_value, lang)
                 desc = (
-                    f"Giảm trực tiếp {int(v.discount_value):,}đ cho đơn từ {int(min_ord):,}đ".replace(",", ".")
+                    f"Giảm trực tiếp {discount} cho đơn từ {minimum}"
                     if lang == "vi"
-                    else f"{int(v.discount_value):,}đ off orders from {int(min_ord):,}đ"
+                    else f"{discount} off orders from {minimum}"
                 )
+            if v.discount_type != "fixed" and v.max_discount is not None:
+                cap = self._format_vnd(v.max_discount, lang)
+                desc += f", tối đa {cap}" if lang == "vi" else f", up to {cap}"
             voucher_cards.append(
                 ChatbotVoucherCard(
                     code=v.code,
@@ -288,39 +306,23 @@ class ChatbotService:
                 )
             )
 
-        if not any(vc.code.upper() == "KADY10" for vc in voucher_cards):
-            voucher_cards.insert(
-                0,
-                ChatbotVoucherCard(
-                    code="KADY10",
-                    discount_type="percent",
-                    discount_value=10,
-                    min_order_value=0,
-                    max_discount=100000,
-                    description=(
-                        "Giảm 10% cho đơn hàng đầu tiên tại KADY Sports"
-                        if lang == "vi"
-                        else "10% off your first order at KADY Sports"
-                    ),
-                ),
-            )
-
         raw_promo_prods = await chatbot_repository.find_discounted_products(limit=35)
-        promo_prods = [
-            p for p in raw_promo_prods if (ProductService._enforce_discount(p).discount_percent or 0) > 0
-        ]
+        promo_prods = [p for p in raw_promo_prods if active_discount_percent(p, now_utc)]
         top_promo = self._rank_and_deduplicate(promo_prods, current_user, ncf_scores, top_k=3)
 
-        reply = (
-            f"Hiện KADY Sports đang có **{len(voucher_cards[:4])} mã ưu đãi** sẵn sàng áp dụng! Bạn có thể bấm sao chép mã ngay bên dưới và kết hợp cùng các deal đang giảm sâu:"
-            if lang == "vi"
-            else f"KADY Sports currently has **{len(voucher_cards[:4])} active promo codes**! Copy any code below and pair it with our top discounted gear:"
-        )
+        if not voucher_cards:
+            reply = "Hiện chưa có mã giảm giá đang hiệu lực." if lang == "vi" else "There are no active promo codes right now."
+        elif lang == "vi":
+            reply = "Đây là các mã đang hiệu lực. Bạn có thể xem điều kiện của từng mã và kiểm tra lại ở bước thanh toán."
+        else:
+            reply = "These promo codes are active. Check each code’s conditions and confirm eligibility at checkout."
+        if top_promo:
+            reply += " Mình cũng tìm thấy vài sản phẩm đang giảm giá." if lang == "vi" else " Here are some products currently on sale."
         return ChatbotResponse(
             intent="voucher",
             reply=reply,
             vouchers=voucher_cards[:4],
-            products=[to_product_card(p) for p in top_promo],
+            products=[to_product_card(p, now=now_utc) for p in top_promo],
             suggested_replies=(
                 ["Gợi ý dành riêng cho bạn", "Phụ kiện mua kèm giỏ hàng", "Tư vấn chọn size"]
                 if lang == "vi"
@@ -433,67 +435,48 @@ class ChatbotService:
             latency_ms=self._elapsed_ms(t0),
         )
 
+    @staticmethod
+    def _format_vnd(amount: float, lang: str) -> str:
+        formatted = f"{int(amount):,}"
+        return f"{formatted.replace(',', '.')}đ" if lang == "vi" else f"{formatted} VND"
+
     def _handle_policy_info(self, norm_msg: str, lang: str, t0: float) -> ChatbotResponse:
-        """Luồng 5b: Giải đáp chính sách giao hàng, đổi trả, bảo hành, liên hệ và hướng dẫn tra cứu đơn hàng."""
-        is_order_query = any(k in norm_msg for k in ("tra cuu don", "kiem tra don", "tinh trang don", "don hang cua toi", "track order", "order status"))
-        is_shipping = any(k in norm_msg for k in ("phi ship", "tien ship", "cuoc phi", "van chuyen", "giao hang", "dong kiem", "shipping", "delivery", "bao lau nhan"))
-        is_return_warranty = any(k in norm_msg for k in ("doi tra", "doi size", "hoan tien", "bao hanh", "return policy", "warranty"))
-
-        if lang == "vi":
-            if is_order_query:
-                reply = (
-                    "Để **tra cứu tình trạng đơn hàng**, bạn có thể mở mục **Tra cứu đơn** trên thanh menu (nhập mã đơn như `ORD-...` hoặc SĐT) hoặc xem trong **Tài khoản → Lịch sử mua hàng**.\n"
-                    "• Nếu cần hỗ trợ gấp về vận đơn, gọi Hotline **1900 6868** (08:00 – 22:00)."
-                )
-            elif is_shipping and not is_return_warranty:
-                reply = (
-                    "**Chính sách Giao hàng & Đồng kiểm tại KADY Sports:**\n"
-                    "• **Freeship toàn quốc** cho đơn từ **500.000đ** (499.000đ trở lên).\n"
-                    "• **Nội thành TP.HCM & Hà Nội:** 25.000đ *(giao nhanh 2–4h hoặc trong ngày)*.\n"
-                    "• **Tỉnh thành khác:** 30.000đ – 35.000đ *(1–4 ngày làm việc)*.\n"
-                    "• Hỗ trợ **đồng kiểm mở hộp** kiểm tra đúng mẫu, đúng size trước khi thanh toán."
-                )
-            elif is_return_warranty:
-                reply = (
-                    "**Chính sách Đổi size & Bảo hành KADY Sports:**\n"
-                    "• **Đổi size tận nhà 30 ngày:** Shipper mang size mới đến đổi trực tiếp tại cửa, sản phẩm còn nguyên tem mác & chưa sử dụng.\n"
-                    "• **Bảo hành chính hãng:** Giày thể thao **6 tháng** (bung keo/sút chỉ/nứt đế), Vợt Cầu lông & Pickleball **3–6 tháng**, Quần áo **30 ngày**."
-                )
-            else:
-                reply = (
-                    "**Thông tin liên hệ & Chính sách KADY Sports:**\n"
-                    "• **Địa chỉ:** 123 Đường Thể Thao, Quận 7, TP. Hồ Chí Minh\n"
-                    "• **Hotline:** **1900 6868** (08:00 – 22:00 hàng ngày) • Email: `support@kady.vn`\n"
-                    "• **Ưu đãi:** Freeship đơn từ 500.000đ • Đổi size tận nhà 30 ngày • Bảo hành lên đến 6 tháng."
-                )
+        """Giải đáp chính sách và hướng dẫn tra cứu theo luồng đặt hàng hiện tại."""
+        if has_phrase(norm_msg, ("tra cuu don", "kiem tra don", "tinh trang don", "don hang cua toi",
+                                 "track order", "order status")):
+            reply = (
+                "Mở **Tra cứu đơn hàng** và nhập mã đơn. Nếu đặt hàng với tài khoản, bạn cũng có thể xem "
+                "**Tài khoản → Lịch sử mua hàng**. Đơn khách vãng lai cần mã truy cập, được lưu trong trình duyệt "
+                "đã dùng để đặt hàng."
+                if lang == "vi"
+                else "Open **Track Order** and enter your order ID. Signed-in customers can also use "
+                "**My Account → Order History**. For guest orders, use the browser that placed the order, "
+                "which holds its access token."
+            )
+        elif has_phrase(norm_msg, ("phi ship", "tien ship", "cuoc phi", "van chuyen", "giao hang", "shipping",
+                                   "delivery", "bao lau nhan", "freeship", "free shipping")):
+            threshold = self._format_vnd(SHIPPING_DISCOUNT_THRESHOLD, lang)
+            discount = self._format_vnd(SHIPPING_DISCOUNT, lang)
+            rows = [
+                f"• {name}: {self._format_vnd(fee, lang)} → "
+                f"**{self._format_vnd(shipping_fee(option_id, SHIPPING_DISCOUNT_THRESHOLD), lang)}**"
+                for option_id, (name, fee) in SHIPPING_OPTIONS.items()
+            ]
+            heading = (
+                f"Đơn từ **{threshold}** được giảm **{discount}** phí giao hàng. "
+                "Phí trước và sau khi đạt ngưỡng:"
+                if lang == "vi"
+                else f"Orders from **{threshold}** get **{discount}** off shipping. Fees before and after the threshold:"
+            )
+            reply = "\n".join([heading, *rows])
         else:
-            if is_order_query:
-                reply = (
-                    "To **track your order**, visit **Track Order** in the top navigation bar (enter your order ID such as `ORD-...`) or check **My Account → Order History**.\n"
-                    "• For urgent shipping inquiries, call Hotline **1900 6868** (08:00 – 22:00)."
-                )
-            elif is_shipping and not is_return_warranty:
-                reply = (
-                    "**KADY Sports Shipping & Open-Box Policy:**\n"
-                    "• **Nationwide Free Shipping** on orders from **500,000đ**.\n"
-                    "• **Inner HCMC & Hanoi:** 25,000đ *(2–4h express or same-day)*.\n"
-                    "• **Other provinces:** 30,000đ – 35,000đ *(1–4 business days)*.\n"
-                    "• **Open-box inspection** is supported before payment."
-                )
-            elif is_return_warranty:
-                reply = (
-                    "**KADY Sports Returns & Warranty:**\n"
-                    "• **30-Day Doorstep Size Exchange:** Our courier delivers the replacement size directly to your door (unworn with original tags).\n"
-                    "• **Official Warranty:** **6 months** for sports shoes, **3–6 months** for Badminton & Pickleball rackets, and **30 days** for apparel."
-                )
-            else:
-                reply = (
-                    "**KADY Sports Contact & Store Policies:**\n"
-                    "• **HQ:** 123 Sports Blvd, District 7, Ho Chi Minh City\n"
-                    "• **Hotline:** **1900 6868** (08:00 – 22:00 daily) • Email: `support@kady.vn`\n"
-                    "• **Perks:** Free shipping from 500,000đ • 30-day doorstep size exchange • Up to 6-month warranty."
-                )
-
+            reply = (
+                "Bạn có thể xem điều kiện **đổi trả, bảo hành và đồng kiểm** ở trang **Chính sách** "
+                "hoặc liên hệ cửa hàng qua **1900 6868** hay **support@kady.vn**."
+                if lang == "vi"
+                else "See the **Policies** page for returns, warranty and inspection terms, "
+                "or contact the store at **1900 6868** or **support@kady.vn**."
+            )
         return ChatbotResponse(
             intent="policy_info",
             reply=reply,
@@ -569,6 +552,84 @@ class ChatbotService:
             latency_ms=self._elapsed_ms(t0),
         )
 
+    @staticmethod
+    def _allowed_genders(gender: str | None) -> list[str]:
+        return [{"nam": "Nam", "nu": "Nữ"}[gender], "Unisex"] if gender in ("nam", "nu") else []
+
+    @staticmethod
+    def _price_in_range(price: int, lower: float | None, upper: float | None) -> bool:
+        return (lower is None or price >= lower) and (upper is None or price <= upper)
+
+    @staticmethod
+    def _match_products(
+        candidates: list[Product], criteria: ChatbotSearchContext, now: datetime
+    ) -> tuple[list[Product], dict[int, ProductVariant]]:
+        """Áp dụng các bộ lọc trên cùng một biến thể còn hàng."""
+        matching: list[Product] = []
+        variants: dict[int, ProductVariant] = {}
+        keyword_aliases = dict(SPECIFIC_ITEM_KEYWORDS).get(criteria.keyword, ())
+        if criteria.keyword:
+            keyword_aliases = (*keyword_aliases, strip_accents(criteria.keyword))
+        for product in candidates:
+            if criteria.sport_type and product.sport_type != criteria.sport_type:
+                continue
+            if criteria.promo_only and not active_discount_percent(product, now):
+                continue
+            if keyword_aliases and not has_phrase(
+                strip_accents(f"{product.name} {' '.join(product.category or [])}"), keyword_aliases
+            ):
+                continue
+            if product.variants:
+                eligible = [
+                    variant for variant in get_available_variants(product, criteria.size, criteria.color)
+                    if ChatbotService._price_in_range(compute_effective_price(product, variant, now=now),
+                                                      criteria.min_price, criteria.max_price)
+                ]
+                if not eligible:
+                    continue
+                variants[id(product)] = min(eligible, key=lambda v: compute_effective_price(product, v, now=now))
+            elif not (
+                matches_available_options(product, criteria.size, criteria.color)
+                and ChatbotService._price_in_range(compute_effective_price(product, now=now),
+                                                   criteria.min_price, criteria.max_price)
+            ):
+                continue
+            matching.append(product)
+        return matching, variants
+
+    @staticmethod
+    def _search_criteria(
+        req: ChatbotMessageRequest, parsed: ParsedChatbotEntities, context_product: Product | None
+    ) -> ChatbotSearchContext:
+        promo_only = has_phrase(parsed.norm_msg, PROMO_ONLY_KEYWORDS)
+        has_new_product = parsed.detected_sport or parsed.detected_product_type or parsed.specific_kw
+        has_new_price = parsed.min_price is not None or parsed.max_price is not None
+        follow_up = not has_new_product and (
+            parsed.requested_size or parsed.requested_color or has_new_price or promo_only
+        )
+        previous = req.search_context if follow_up and req.search_context else ChatbotSearchContext()
+        sport = parsed.detected_sport or previous.sport_type
+        product_type = parsed.detected_product_type or previous.product_type
+        if context_product and has_phrase(parsed.norm_msg, ("tuong tu", "giong", "cung mon", "similar", "like this")):
+            sport = sport or context_product.sport_type
+            product_type = product_type or context_product.product_type
+
+        gender = parsed.body_metrics["explicit_gender"] or previous.gender
+        if gender is None and product_type == "Quần áo":
+            gender = req.preferred_gender
+
+        return ChatbotSearchContext(
+            sport_type=sport,
+            product_type=product_type,
+            keyword=parsed.specific_kw or previous.keyword,
+            size=parsed.requested_size or previous.size,
+            color=parsed.requested_color or previous.color,
+            min_price=parsed.min_price if has_new_price else previous.min_price,
+            max_price=parsed.max_price if has_new_price else previous.max_price,
+            gender=gender,
+            promo_only=promo_only or previous.promo_only,
+        )
+
     async def _handle_product_search(
         self,
         req: ChatbotMessageRequest,
@@ -578,199 +639,82 @@ class ChatbotService:
         context_product: Optional[Product],
         t0: float,
     ) -> ChatbotResponse:
-        """Luồng 6: Lọc sản phẩm đa tiêu chí (bộ môn, loại hàng, giới tính, giá) và xếp hạng lại bằng NCF."""
+        """Lọc bộ môn, loại hàng, giá và phân loại trước khi xếp hạng."""
         lang = req.language
-        is_promo_only = any(kw in parsed.norm_msg for kw in PROMO_ONLY_KEYWORDS)
-
-        detected_sport = parsed.detected_sport
-        if not detected_sport and context_product and any(
-            w in parsed.norm_msg for w in ("tuong tu", "giong", "cung mon", "similar", "like this")
-        ):
-            detected_sport = context_product.sport_type
-
-        effective_gender = parsed.body_metrics.get("explicit_gender") or req.preferred_gender
-        allowed_genders: Optional[List[str]] = None
-        if effective_gender in ("nam", "nu") and (
-            parsed.detected_product_type == "Quần áo"
-            or parsed.body_metrics.get("explicit_gender") is not None
-        ):
-            allowed_genders = ["Nam", "Unisex"] if effective_gender == "nam" else ["Nữ", "Unisex"]
-
-        if (
-            not detected_sport
-            and not parsed.detected_product_type
-            and not parsed.specific_kw
-            and not parsed.requested_size
-            and parsed.min_price is None
-            and parsed.max_price is None
-            and not is_promo_only
-        ):
-            is_asking_rec = has_phrase(parsed.norm_msg, RECOMMENDATION_TRIGGER_KEYWORDS) or len(
-                parsed.norm_msg.strip()
-            ) <= 4
-            if not is_asking_rec:
+        criteria = self._search_criteria(req, parsed, context_product)
+        if not criteria.model_dump(exclude_none=True, exclude_defaults=True):
+            if not has_phrase(parsed.norm_msg, RECOMMENDATION_TRIGGER_KEYWORDS):
                 return self._handle_out_of_scope(lang, t0)
 
-            uid_str = str(current_user.id) if current_user and getattr(current_user, "id", None) else ""
+            uid_str = str(current_user.id) if current_user and current_user.id else ""
             recs = await recommendation_service.get_recommendations_for_user(
-                user_id=uid_str,
-                top_k=4,
-                current_product_id=req.current_product_id,
+                user_id=uid_str, top_k=4, current_product_id=req.current_product_id
             )
             reply = (
-                "Mình đề xuất một số **gợi ý thông minh** nổi bật để bạn tham khảo nhé! Bạn cũng có thể nhắn rõ **môn thể thao + tầm giá** *(VD: Giày chạy bộ dưới 1tr5)* để mình lọc sát nhất."
+                "Bạn có thể nhắn rõ **môn thể thao + tầm giá**, ví dụ *Giày chạy bộ dưới 1tr5*."
                 if lang == "vi"
-                else "Here are some **Smart Picks** tailored for you! You can also specify a **sport + budget** *(e.g., Running shoes under 1.5M)* for exact filtering."
+                else "Specify a **sport and budget**, for example *Running shoes under 1.5M VND*."
             )
             return ChatbotResponse(
                 intent="fallback",
                 reply=reply,
-                products=[to_product_card(p) for p in recs],
-                suggested_replies=(
-                    ["Vợt Pickleball dưới 2 triệu", "Giày đá bóng tầm 1 triệu", "Tư vấn chọn size", "Mã giảm giá hôm nay"]
-                    if lang == "vi"
-                    else ["Pickleball paddles under 2M", "Football boots around 1M", "Size advisor", "Today's promo codes"]
-                ),
+                products=[to_product_card(p) for p in recs if matches_available_options(p, None, None)],
+                suggested_replies=["Tư vấn chọn size", "Mã giảm giá hôm nay"] if lang == "vi" else [
+                    "Size advisor", "Today's promo codes"
+                ],
                 latency_ms=self._elapsed_ms(t0),
             )
 
-        pool = await chatbot_repository.find_search_candidates(
-            sport_type=detected_sport,
-            product_type=parsed.detected_product_type,
-            allowed_genders=allowed_genders,
-            promo_only=is_promo_only,
-            limit=200,
+        candidates = await chatbot_repository.find_search_candidates(
+            sport_type=criteria.sport_type,
+            product_type=criteria.product_type,
+            allowed_genders=self._allowed_genders(criteria.gender),
+            promo_only=criteria.promo_only,
         )
-
-        if parsed.specific_kw:
-            kw_norm = strip_accents(parsed.specific_kw)
-            kw_filtered = [
-                p
-                for p in pool
-                if kw_norm in strip_accents(p.name)
-                or kw_norm in strip_accents(" ".join(p.category or []))
-            ]
-            if kw_filtered:
-                pool = kw_filtered
-
-        size_relaxed = False
-        if parsed.requested_size:
-            size_tokens = (
-                ["XXL", "2XL"]
-                if parsed.requested_size == "XXL"
-                else list(dict.fromkeys([parsed.requested_size, parsed.requested_size.split(".")[0]]))
-            )
-            size_filtered = [p for p in pool if has_size_in_stock(p, size_tokens)]
-            if size_filtered:
-                pool = size_filtered
-            else:
-                size_relaxed = True
-
-        price_relaxed = False
-        if parsed.min_price is not None or parsed.max_price is not None:
-            price_filtered = [
-                p
-                for p in pool
-                if (parsed.min_price is None or compute_effective_price(p) >= parsed.min_price)
-                and (parsed.max_price is None or compute_effective_price(p) <= parsed.max_price)
-            ]
-            if price_filtered:
-                pool = price_filtered
-            else:
-                price_relaxed = True
-                target_anchor = parsed.max_price if parsed.max_price is not None else (parsed.min_price or 0.0)
-                pool.sort(key=lambda p: abs(compute_effective_price(p) - target_anchor))
-                pool = pool[:20]
-
+        now = datetime.now(timezone.utc)
+        matching, chosen_variants = self._match_products(candidates, criteria, now)
         ranked_results = self._rank_and_deduplicate(
-            pool,
-            current_user,
-            ncf_scores,
-            target_sport=detected_sport,
-            specific_keyword=parsed.specific_kw,
-            top_k=4,
+            matching, current_user, ncf_scores, criteria.sport_type, criteria.keyword
         )
 
-        criteria_parts: List[str] = []
-        if parsed.specific_kw:
-            kw_label = (
-                ITEM_KEYWORD_EN_LABELS.get(parsed.specific_kw, parsed.specific_kw)
-                if lang == "en"
-                else parsed.specific_kw
-            )
-            criteria_parts.append(f"**{kw_label}**")
-        elif parsed.detected_product_type:
-            ptype_label = (
-                PRODUCT_TYPE_EN_LABELS.get(parsed.detected_product_type, parsed.detected_product_type.lower())
-                if lang == "en"
-                else parsed.detected_product_type.lower()
-            )
-            criteria_parts.append(f"**{ptype_label}**")
+        item = criteria.keyword or criteria.product_type
+        if lang == "en":
+            item = ITEM_KEYWORD_EN_LABELS.get(item, PRODUCT_TYPE_EN_LABELS.get(item, "gear"))
+        labels = [f"**{item or 'sản phẩm'}**"]
+        if criteria.sport_type:
+            sport = SPORT_EN_LABELS.get(criteria.sport_type, criteria.sport_type) if lang == "en" else criteria.sport_type
+            labels.append(f"**{sport}**")
+        if criteria.size:
+            labels.append(f"size **{criteria.size}**")
+        if criteria.color:
+            color = color_label(criteria.color, lang)
+            labels.append(f"màu **{color}**" if lang == "vi" else f"color **{color}**")
+        if criteria.min_price is not None and criteria.max_price is not None:
+            labels.append(f"**{self._format_vnd(criteria.min_price, lang)} – {self._format_vnd(criteria.max_price, lang)}**")
+        elif criteria.max_price is not None:
+            modifier = "tối đa" if lang == "vi" else "up to"
+            labels.append(f"{modifier} **{self._format_vnd(criteria.max_price, lang)}**")
+        elif criteria.min_price is not None:
+            modifier = "từ" if lang == "vi" else "from"
+            labels.append(f"{modifier} **{self._format_vnd(criteria.min_price, lang)}**")
+        if criteria.promo_only:
+            labels.append("đang giảm giá" if lang == "vi" else "on sale")
+
+        filters = " ".join(labels)
+        if ranked_results:
+            reply = f"Mình tìm thấy {filters} còn hàng:" if lang == "vi" else f"Here are in-stock options for {filters}:"
+        elif lang == "vi":
+            reply = f"Hiện chưa tìm thấy {filters} còn hàng. Bạn có thể thử đổi màu, size hoặc ngân sách."
         else:
-            criteria_parts.append("sản phẩm" if lang == "vi" else "gear")
-
-        if detected_sport:
-            sport_label = (
-                SPORT_EN_LABELS.get(detected_sport, detected_sport)
-                if lang == "en"
-                else detected_sport
-            )
-            criteria_parts.append(
-                f"môn **{sport_label}**" if lang == "vi" else f"for **{sport_label}**"
-            )
-
-        if parsed.requested_size and not size_relaxed:
-            criteria_parts.append(f"size **{parsed.requested_size}**")
-
-        if parsed.min_price is not None and parsed.max_price is not None:
-            criteria_parts.append(
-                f"tầm giá **{int(parsed.min_price):,}đ – {int(parsed.max_price):,}đ**".replace(",", ".")
-                if lang == "vi"
-                else f"priced **{int(parsed.min_price):,}đ – {int(parsed.max_price):,}đ**"
-            )
-        elif parsed.max_price is not None:
-            criteria_parts.append(
-                f"dưới **{int(parsed.max_price):,}đ**".replace(",", ".")
-                if lang == "vi"
-                else f"under **{int(parsed.max_price):,}đ**"
-            )
-        elif parsed.min_price is not None:
-            criteria_parts.append(
-                f"trên **{int(parsed.min_price):,}đ**".replace(",", ".")
-                if lang == "vi"
-                else f"over **{int(parsed.min_price):,}đ**"
-            )
-
-        criteria_str = " ".join(criteria_parts)
-        if price_relaxed:
-            reply = (
-                f"Hiện chưa có mẫu khớp chính xác mức giá trên, nhưng mình tìm được các mẫu {criteria_parts[0]} **gần tầm giá nhất** và phù hợp với sở thích của bạn:"
-                if lang == "vi"
-                else f"No exact match in that strict price bracket, so here are the **closest-priced** {criteria_parts[0]} options matched to your preferences:"
-            )
-        elif size_relaxed and parsed.requested_size:
-            reply = (
-                f"Hiện mẫu {criteria_parts[0]} **size {parsed.requested_size}** tạm hết tồn kho chính xác, mình gợi ý trước các lựa chọn {criteria_str} gần nhất phù hợp với bạn:"
-                if lang == "vi"
-                else f"Exact **size {parsed.requested_size}** is currently out of stock for those filters, so here are the closest {criteria_str} picks matched for you:"
-            )
-        else:
-            reply = (
-                f"Mình đã chọn lọc Top {criteria_str} **phù hợp nhất** theo sở thích và đánh giá thực tế từ khách hàng:"
-                if lang == "vi"
-                else f"Here are the top {criteria_str} matched to your preferences and customer ratings:"
-            )
-
-        next_chips_vi = ["Tư vấn chọn size", "Phụ kiện mua kèm", "Mã giảm giá hôm nay"]
-        if detected_sport and parsed.detected_product_type != "Phụ kiện":
-            next_chips_vi[1] = f"Phụ kiện {detected_sport} mua kèm"
+            reply = f"No in-stock items match {filters}. Try a different color, size or budget."
 
         return ChatbotResponse(
             intent="product_search",
             reply=reply,
-            products=[to_product_card(p) for p in ranked_results],
+            products=[to_product_card(p, chosen_variants.get(id(p)), now=now) for p in ranked_results],
+            search_context=criteria,
             suggested_replies=(
-                next_chips_vi
+                ["Tư vấn chọn size", "Phụ kiện mua kèm", "Mã giảm giá hôm nay"]
                 if lang == "vi"
                 else ["Size advisor", "Matching accessories", "Today's promo codes"]
             ),
@@ -787,60 +731,58 @@ class ChatbotService:
         lang = req.language
         parsed = parse_chatbot_message(req.message.strip(), req.preferred_gender)
 
-        context_product: Optional[Product] = None
-        if req.current_product_id:
-            context_product = await chatbot_repository.find_context_product(req.current_product_id)
-
-        ncf_scores = self._get_user_ncf_scores(current_user)
-
         has_product_filter = bool(
-            parsed.detected_sport
-            or parsed.detected_product_type
-            or parsed.specific_kw
-            or parsed.requested_size
-            or parsed.min_price is not None
-            or parsed.max_price is not None
+            parsed.detected_sport or parsed.detected_product_type or parsed.specific_kw
+            or parsed.requested_size or parsed.requested_color
+            or parsed.min_price is not None or parsed.max_price is not None
         )
-        is_size_advice = parsed.has_body_metrics or (
-            any(kw in parsed.norm_msg for kw in SIZE_INTENT_KEYWORDS) and not has_product_filter
+        explicit_voucher = has_phrase(
+            parsed.norm_msg, ("voucher", "ma giam gia", "ma khuyen mai", "coupon", "code giam",
+                              "promo code", "discount code", "promo codes", "discount codes", "ma freeship")
         )
-        if is_size_advice:
-            return await self._handle_size_advice(
-                parsed, lang, current_user, ncf_scores, context_product, t0
-            )
-
-        if any(kw in parsed.norm_msg for kw in POLICY_INTENT_KEYWORDS) and not has_product_filter:
+        explicit_policy_question = has_phrase(
+            parsed.norm_msg, ("phi ship", "tien ship", "cuoc phi", "tra cuu don", "kiem tra don",
+                              "track order", "order status", "shipping fee", "freeship", "free shipping",
+                              "doi tra", "hoan tien", "bao hanh", "return policy", "warranty")
+        )
+        if not explicit_voucher and (
+            explicit_policy_question or (not has_product_filter and has_phrase(parsed.norm_msg, POLICY_INTENT_KEYWORDS))
+        ):
             return self._handle_policy_info(parsed.norm_msg, lang, t0)
 
-        if any(kw in parsed.norm_msg for kw in VOUCHER_INTENT_KEYWORDS):
-            return await self._handle_voucher_intent(lang, current_user, ncf_scores, t0)
-
-        if any(kw in parsed.norm_msg for kw in CROSS_SELL_INTENT_KEYWORDS):
-            return await self._handle_cross_sell_intent(
-                req, parsed, current_user, ncf_scores, context_product, t0
-            )
-
-        is_greeting = (
-            len(parsed.norm_msg.strip()) <= 18
-            and any(g in parsed.norm_msg for g in GREETING_KEYWORDS)
-            and not has_product_filter
-        )
-        if is_greeting:
+        if len(parsed.norm_msg.strip()) <= 18 and has_phrase(parsed.norm_msg, GREETING_KEYWORDS) and not has_product_filter:
             return self._handle_greeting(lang, current_user, t0)
 
-        is_personal_ncf = (
-            any(kw in parsed.norm_msg for kw in PERSONAL_NCF_KEYWORDS)
-            and parsed.min_price is None
-            and parsed.max_price is None
-            and not parsed.detected_product_type
-            and not parsed.specific_kw
+        if explicit_voucher or (not has_product_filter and has_phrase(parsed.norm_msg, VOUCHER_INTENT_KEYWORDS)):
+            return await self._handle_voucher_intent(lang, current_user, self._get_user_ncf_scores(current_user), t0)
+
+        is_personal_ncf = has_phrase(parsed.norm_msg, PERSONAL_NCF_KEYWORDS) and not (
+            parsed.detected_product_type or parsed.specific_kw or parsed.requested_size or parsed.requested_color
+            or parsed.min_price is not None or parsed.max_price is not None or parsed.has_body_metrics
         )
         if is_personal_ncf:
             return await self._handle_personal_ncf(req, parsed.detected_sport, current_user, t0)
 
-        return await self._handle_product_search(
-            req, parsed, current_user, ncf_scores, context_product, t0
+        context_product = (
+            await chatbot_repository.find_context_product(req.current_product_id) if req.current_product_id else None
         )
+        ncf_scores = self._get_user_ncf_scores(current_user)
+        is_size_follow_up = req.size_context is not None and not has_product_filter and (
+            parsed.body_metrics["explicit_gender"] is not None
+        )
+        is_size_advice = parsed.has_body_metrics or is_size_follow_up or (
+            has_phrase(parsed.norm_msg, SIZE_INTENT_KEYWORDS) and not parsed.requested_size
+            and parsed.min_price is None and parsed.max_price is None
+        )
+        if is_size_advice:
+            return await self._handle_size_advice(
+                parsed, lang, current_user, ncf_scores, context_product, t0, req.size_context, req.preferred_gender
+            )
+
+        if has_phrase(parsed.norm_msg, CROSS_SELL_INTENT_KEYWORDS):
+            return await self._handle_cross_sell_intent(req, parsed, current_user, ncf_scores, context_product, t0)
+
+        return await self._handle_product_search(req, parsed, current_user, ncf_scores, context_product, t0)
 
 
 chatbot_service = ChatbotService()

@@ -50,6 +50,7 @@ export default function ChatbotInputFooter({
         >
           <textarea
             ref={textareaRef}
+            maxLength={500}
             rows={2}
             value={inputVal}
             onChange={(e) => onInputChange(e.target.value)}

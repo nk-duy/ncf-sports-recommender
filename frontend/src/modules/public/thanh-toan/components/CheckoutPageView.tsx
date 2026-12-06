@@ -20,10 +20,12 @@ export default function CheckoutPageView() {
     discountAmount,
     finalTotal,
     loading,
-    payment_method,
-    showPaymentModal,
-    setShowPaymentModal,
-    transferContent,
+    quoteReady,
+    quoteError,
+    voucherWarning,
+    retryQuote,
+    paymentOrder,
+    finishPayment,
     hasAttemptedSubmit,
     selectedProvince,
     setSelectedProvince,
@@ -34,7 +36,6 @@ export default function CheckoutPageView() {
     note,
     setNote,
     handlePlaceOrderClick,
-    submitOrder,
   } = useCheckoutPage();
 
   if (!mounted) {
@@ -90,6 +91,10 @@ export default function CheckoutPageView() {
                 discountAmount={discountAmount}
                 finalTotal={finalTotal}
                 loading={loading}
+                quoteReady={quoteReady}
+                quoteError={quoteError}
+                voucherWarning={voucherWarning}
+                onRetryQuote={retryQuote}
                 onPlaceOrder={handlePlaceOrderClick}
               />
               <CheckoutCommitments />
@@ -98,16 +103,13 @@ export default function CheckoutPageView() {
         )}
       </div>
 
-      {showPaymentModal && (
+      {paymentOrder && (
         <QRPaymentModal
-          paymentMethod={payment_method}
-          finalTotal={finalTotal}
-          transferContent={transferContent}
-          onCancel={() => setShowPaymentModal(false)}
-          onConfirm={() => {
-            setShowPaymentModal(false);
-            void submitOrder();
-          }}
+          paymentMethod={paymentOrder.payment_method}
+          finalTotal={paymentOrder.total_amount}
+          transferContent={paymentOrder.payment_reference ?? undefined}
+          onCancel={finishPayment}
+          onConfirm={finishPayment}
         />
       )}
     </div>

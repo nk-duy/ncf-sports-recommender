@@ -1,14 +1,36 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { notifications } from '@mantine/notifications';
 import { useHydrated } from '@/shared/hooks/useHydrated';
 import { useCartStore, cartKey } from '@/shared/store/cartStore';
 import { useCheckoutStore } from '@/shared/store/checkoutStore';
 import { useAuthStore } from '@/shared/store/authStore';
-import { calcEffectiveShippingFee, calcVoucherDiscount, getShippingOption } from '@/shared/lib/cart';
+import { calcEffectiveShippingFee, calcVoucherDiscount } from '@/shared/lib/cart';
 import { resolveApiBaseUrl } from '@/shared/lib/apiUrl';
+import { rememberGuestOrderToken } from '@/shared/lib/authHeader';
+import { finishCheckoutAttempt, resumeCheckoutAttempt } from './checkoutAttempt';
+
+interface OrderQuote {
+  subtotal: number;
+  shipping_fee: number;
+  discount_amount: number;
+  total_amount: number;
+  item_prices: number[];
+  voucher_code: string | null;
+  voucher_warning: string | null;
+}
+
+type QuoteResult = { request: string; attempt: number } & ({ quote: OrderQuote } | { error: string });
+
+interface PlacedOrder {
+  order_id: string;
+  total_amount: number;
+  payment_method: string;
+  payment_reference?: string | null;
+  guest_token?: string | null;
+}
 
 function parseUserAddress(raw?: string): { province: string; ward: string; street: string } {
   if (!raw) return { province: '', ward: '', street: '' };
@@ -42,8 +64,11 @@ export function useCheckoutPage() {
   const { token, isAuthenticated, user } = useAuthStore();
 
   const [loading, setLoading] = useState(false);
-  const [showPaymentModal, setShowPaymentModal] = useState(false);
-  const [transferContent, setTransferContent] = useState('KADY SPORT');
+  const submitting = useRef(false);
+  const checkoutAttempt = useRef<{ body: string; key: string } | null>(null);
+  const [paymentOrder, setPaymentOrder] = useState<PlacedOrder | null>(null);
+  const [quoteResult, setQuoteResult] = useState<QuoteResult | null>(null);
+  const [quoteAttempt, setQuoteAttempt] = useState(0);
   const [hasAttemptedSubmit, setHasAttemptedSubmit] = useState(false);
 
   const [provinceOverride, setSelectedProvince] = useState<string | null>(null);
@@ -70,12 +95,64 @@ export function useCheckoutPage() {
   const selectedCartItems = cartItems.filter((i) => selectedKeys.includes(cartKey(i)));
   const items = selectedCartItems.length > 0 ? selectedCartItems : cartItems;
 
-  const total = items.reduce((sum, i) => sum + i.price * i.quantity, 0);
-  const shippingFee = calcEffectiveShippingFee(total, shipping_id);
-  const discountAmount = calcVoucherDiscount(appliedVoucher, total, shippingFee);
-  const finalTotal = Math.max(0, total + shippingFee - discountAmount);
+  const estimatedSubtotal = items.reduce((sum, item) => sum + Math.round(item.price) * item.quantity, 0);
+  const estimatedShipping = calcEffectiveShippingFee(estimatedSubtotal, shipping_id);
+  const estimatedDiscount = calcVoucherDiscount(appliedVoucher, estimatedSubtotal, estimatedShipping);
+  const orderItems = items.map(({ product_id, quantity, size, color }) => ({ product_id, quantity, size, color }));
+  const quoteRequest = orderItems.length
+    ? JSON.stringify({ items: orderItems, shipping_id, voucher_code: appliedVoucher?.code })
+    : null;
+  const activeResult = quoteResult?.request === quoteRequest && quoteResult.attempt === quoteAttempt
+    ? quoteResult : null;
+  const quote = activeResult && 'quote' in activeResult ? activeResult.quote : null;
+  const quoteError = activeResult && 'error' in activeResult ? activeResult.error : null;
+
+  useEffect(() => {
+    if (!mounted || !quoteRequest) return;
+
+    const controller = new AbortController();
+    const { signal } = controller;
+    const loadQuote = async () => {
+      const key = { request: quoteRequest, attempt: quoteAttempt };
+      try {
+        const response = await fetch(`${resolveApiBaseUrl()}/orders/quote`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: quoteRequest,
+          signal,
+        });
+        if (!response.ok) {
+          const result: { detail?: unknown } | null = await response.json().catch(() => null);
+          if (!signal.aborted) {
+            setQuoteResult({
+              ...key,
+              error: typeof result?.detail === 'string' ? result.detail : 'Chưa thể tính tổng tiền đơn hàng.',
+            });
+          }
+          return;
+        }
+        const currentQuote: OrderQuote = await response.json();
+        if (!signal.aborted) setQuoteResult({ ...key, quote: currentQuote });
+      } catch {
+        if (!signal.aborted) setQuoteResult({ ...key, error: 'Chưa thể kết nối để tính tổng tiền đơn hàng.' });
+      }
+    };
+    void loadQuote();
+    return () => controller.abort();
+  }, [mounted, quoteRequest, quoteAttempt]);
+
+  const total = quote?.subtotal ?? estimatedSubtotal;
+  const shippingFee = quote?.shipping_fee ?? estimatedShipping;
+  const discountAmount = quote?.discount_amount ?? estimatedDiscount;
+  const finalTotal = quote?.total_amount ?? Math.max(0, total + shippingFee - discountAmount);
+
+  const showReceipt = (order: PlacedOrder) => {
+    router.push(`/thanh-toan/success?order_id=${encodeURIComponent(order.order_id)}`);
+  };
 
   const submitOrder = async () => {
+    if (submitting.current || paymentOrder || !quote || !quoteRequest) return;
+    submitting.current = true;
     const purchasedKeys = items.map(cartKey);
     const fullAddress = `${streetAddress.trim()}, ${selectedWard}, ${selectedProvince}${
       note.trim() ? ` (Ghi chú: ${note.trim()})` : ''
@@ -83,47 +160,63 @@ export function useCheckoutPage() {
 
     setLoading(true);
     try {
+      const orderData = {
+        customer_name: customer_name.trim(),
+        customer_phone: customer_phone.trim(),
+        customer_address: fullAddress,
+        payment_method,
+        items: orderItems,
+        shipping_id,
+        voucher_code: quote.voucher_code,
+      };
+      const attemptBody = JSON.stringify(orderData);
+      if (checkoutAttempt.current?.body !== attemptBody) {
+        checkoutAttempt.current = { body: attemptBody, key: await resumeCheckoutAttempt(attemptBody) };
+      }
+      const { key } = checkoutAttempt.current;
       const res = await fetch(`${resolveApiBaseUrl()}/orders/`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
+          'Idempotency-Key': key,
           ...(isAuthenticated && token ? { Authorization: `Bearer ${token}` } : {}),
         },
         body: JSON.stringify({
-          customer_name: customer_name.trim(),
-          customer_phone: customer_phone.trim(),
-          customer_address: fullAddress,
-          payment_method,
-          items: items.map((i) => ({
-            product_id: i.product_id,
-            product_name: i.name,
-            quantity: i.quantity,
-            price: i.price,
-            size: i.size,
-            color: i.color || '',
-            image_url: i.image_url || '',
-          })),
-          subtotal: total,
-          shipping_fee: shippingFee,
-          shipping_method: getShippingOption(shipping_id).name,
-          total_amount: finalTotal,
-          voucher_code: appliedVoucher && discountAmount > 0 ? appliedVoucher.code : undefined,
-          discount_amount: discountAmount,
-          payment_reference: payment_method === 'COD' ? undefined : transferContent,
+          ...orderData,
+          expected_total: quote.total_amount,
         }),
       });
 
       if (res.ok) {
-        const data: { order_id: string } = await res.json();
+        const data: PlacedOrder = await res.json();
+        if (data.guest_token) {
+          rememberGuestOrderToken(data.order_id, data.guest_token);
+        }
+        finishCheckoutAttempt(key);
+        checkoutAttempt.current = null;
         // Chỉ xóa những sản phẩm đã mua, giữ lại các sản phẩm còn lại trong giỏ
         removeItems(purchasedKeys);
         setSelectedKeys([]);
         setAppliedVoucher(null);
-        router.push(`/thanh-toan/success?order_id=${data.order_id}`);
+        if (data.payment_reference && data.total_amount > 0) {
+          setPaymentOrder(data);
+        } else {
+          showReceipt(data);
+        }
       } else {
+        const error: { detail?: string | (OrderQuote & { message: string }) } | null = await res.json().catch(() => null);
+        const detail = error?.detail;
+        if (res.status === 409 && detail && typeof detail === 'object' && typeof detail.total_amount === 'number') {
+          setQuoteResult((current) => {
+            if (current?.request !== quoteRequest || current.attempt !== quoteAttempt) return current;
+            return { request: quoteRequest, attempt: quoteAttempt, quote: detail };
+          });
+          notifications.show({ title: 'Tổng tiền đã cập nhật', message: detail.message, color: 'orange' });
+          return;
+        }
         notifications.show({
           title: 'Lỗi đặt hàng',
-          message: 'Đã có lỗi xảy ra khi tạo đơn hàng.',
+          message: typeof detail === 'string' ? detail : 'Đã có lỗi xảy ra khi tạo đơn hàng.',
           color: 'red',
         });
       }
@@ -134,6 +227,7 @@ export function useCheckoutPage() {
         color: 'red',
       });
     } finally {
+      submitting.current = false;
       setLoading(false);
     }
   };
@@ -165,26 +259,23 @@ export function useCheckoutPage() {
       return;
     }
 
-    if (payment_method === 'COD') {
-      void submitOrder();
-    } else {
-      setTransferContent(`KADY SPORT ${Math.floor(100000 + Math.random() * 900000)}`);
-      setShowPaymentModal(true);
-    }
+    void submitOrder();
   };
 
   return {
     mounted,
-    items,
+    items: quote ? items.map((item, index) => ({ ...item, price: quote.item_prices?.[index] ?? item.price })) : items,
     total,
     shippingFee,
     discountAmount,
     finalTotal,
     loading,
-    payment_method,
-    showPaymentModal,
-    setShowPaymentModal,
-    transferContent,
+    quoteReady: quote !== null,
+    quoteError,
+    voucherWarning: quote?.voucher_warning ?? null,
+    retryQuote: () => setQuoteAttempt((attempt) => attempt + 1),
+    paymentOrder,
+    finishPayment: () => { if (paymentOrder) showReceipt(paymentOrder); },
     hasAttemptedSubmit,
     selectedProvince,
     setSelectedProvince,
@@ -195,6 +286,5 @@ export function useCheckoutPage() {
     note,
     setNote,
     handlePlaceOrderClick,
-    submitOrder,
   };
 }

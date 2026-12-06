@@ -7,7 +7,7 @@ import { AlertCircle, HelpCircle, PackageSearch } from 'lucide-react';
 import Breadcrumb from '@/shared/components/Breadcrumb';
 import { useLanguage } from '@/shared/context/LanguageContext';
 import { useAuthStore } from '@/shared/store/authStore';
-import { getCustomerAuthHeaders } from '@/shared/lib/authHeader';
+import { getOrderAuthHeaders } from '@/shared/lib/authHeader';
 import type { TrackedOrder } from '../types';
 import OrderTrackingForm from './OrderTrackingForm';
 import OrderDetailsCard from './OrderDetailsCard';
@@ -54,7 +54,7 @@ export default function OrderTrackingView() {
 
       try {
         const res = await fetch(`${apiEndpoint}/orders/${encodeURIComponent(clean)}`, {
-          headers: getCustomerAuthHeaders(),
+          headers: getOrderAuthHeaders(clean),
         });
         if (res.ok) {
           const data: TrackedOrder = await res.json();
@@ -108,7 +108,7 @@ export default function OrderTrackingView() {
     const fetchInitialOrder = async () => {
       try {
         const res = await fetch(`${apiEndpoint}/orders/${encodeURIComponent(clean)}`, {
-          headers: getCustomerAuthHeaders(),
+          headers: getOrderAuthHeaders(clean),
         });
         if (cancelled) return;
         setOrderId(urlQueryCode.startsWith('#') ? urlQueryCode : `#${urlQueryCode}`);

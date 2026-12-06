@@ -3,6 +3,7 @@ from typing import List, Optional, Dict, Any
 from datetime import datetime
 from bson import ObjectId
 from beanie import PydanticObjectId
+from fastapi import HTTPException
 from app.models.review import Review
 from app.models.product import Product
 from app.models.user import User
@@ -31,18 +32,28 @@ class ReviewService:
                 else:
                     product.rating = 0.0
                     product.reviews_count = 0
-                await product.save()
+                await product.set({Product.rating: product.rating, Product.reviews_count: product.reviews_count})
         except Exception as e:
             logger.error(f"[ReviewService] Error recalculating product rating for {product_id}: {e}")
 
     @staticmethod
     async def create_review(review_in: ReviewCreate, current_user: User) -> Review:
+        if not await Product.find_one(Product.product_id == review_in.product_id).exists():
+            raise HTTPException(status_code=404, detail="Không tìm thấy sản phẩm để đánh giá.")
+
         # 1. Truy vấn thực tế xuống collection orders để xác minh xem user đã mua sản phẩm này chưa
-        valid_order = await Order.find_one({
+        order_filter = {
             "user_id": str(current_user.id),
             "items.product_id": review_in.product_id,
-            "status": {"$nin": ["cancelled", "rejected", "đã hủy", "từ chối"]}
-        })
+            "status": {"$in": ["delivered", "completed", "đã giao", "hoàn thành"]},
+        }
+        if review_in.order_id:
+            raw_id = review_in.order_id.strip()
+            order_filter["_id"] = ObjectId(raw_id) if ObjectId.is_valid(raw_id) else raw_id
+        valid_order = await Order.find_one(order_filter)
+        if review_in.order_id and valid_order is None:
+            raise HTTPException(status_code=404, detail="Không tìm thấy đơn đã giao của bạn có sản phẩm này.")
+        verified_order_id = str(valid_order.id) if valid_order else None
         has_purchased = valid_order is not None
 
         # 2. Đảm bảo mỗi user chỉ có 1 đánh giá cho mỗi sản phẩm (nếu đã có thì cập nhật)
@@ -58,8 +69,7 @@ class ReviewService:
             existing_review.color_bought = review_in.color_bought
             if review_in.title is not None:
                 existing_review.title = review_in.title
-            if review_in.order_id is not None:
-                existing_review.order_id = review_in.order_id
+            existing_review.order_id = verified_order_id
             if review_in.images is not None:
                 existing_review.images = review_in.images
             existing_review.verified_purchase = has_purchased
@@ -80,33 +90,33 @@ class ReviewService:
                 images=review_in.images or [],
                 verified_purchase=has_purchased,
                 is_hidden=False,
-                order_id=review_in.order_id
+                order_id=verified_order_id
             )
             await review_db.insert()
 
-        # Cập nhật trạng thái is_reviewed = True vào đơn hàng để ẩn hoàn toàn nút Đánh giá sản phẩm
+        # Đánh dấu từng sản phẩm và tính lại trạng thái của cả đơn trong một lần cập nhật.
         try:
-            order_to_update = None
-            if review_in.order_id:
-                raw_oid = str(review_in.order_id).strip()
-                if ObjectId.is_valid(raw_oid):
-                    try:
-                        order_to_update = await Order.get(PydanticObjectId(raw_oid))
-                    except Exception:
-                        pass
-                if not order_to_update:
-                    order_to_update = await Order.find_one({"_id": raw_oid})
-
-            if not order_to_update and valid_order:
-                order_to_update = valid_order
-
-            if order_to_update:
-                order_to_update.is_reviewed = True
-                for item in order_to_update.items:
-                    if item.product_id == review_in.product_id:
-                        item.is_reviewed = True
-                await order_to_update.save()
-                logger.info(f"[ReviewService] Marked order {order_to_update.id} as is_reviewed=True")
+            if valid_order:
+                await Order.get_pymongo_collection().update_one(
+                    {**order_filter, "_id": valid_order.id},
+                    [
+                        {"$set": {"items": {"$map": {
+                            "input": "$items",
+                            "as": "item",
+                            "in": {"$cond": [
+                                {"$eq": ["$$item.product_id", {"$literal": review_in.product_id}]},
+                                {"$mergeObjects": ["$$item", {"is_reviewed": True}]},
+                                "$$item",
+                            ]},
+                        }}}},
+                        {"$set": {"is_reviewed": {"$allElementsTrue": [{"$map": {
+                            "input": "$items",
+                            "as": "item",
+                            "in": {"$ifNull": ["$$item.is_reviewed", False]},
+                        }}]}}},
+                    ],
+                )
+                logger.info("[ReviewService] Updated review flags for order %s", valid_order.id)
         except Exception as e:
             logger.warning(f"[ReviewService] Could not update order is_reviewed: {e}")
 
@@ -209,7 +219,7 @@ class ReviewService:
                 "comment": r.comment,
                 "size_bought": r.size_bought,
                 "color_bought": r.color_bought,
-                "verified_purchase": r.verified_purchase,
+                "verified_purchase": r.has_verified_purchase,
                 "timestamp": r.timestamp
             })
 
@@ -271,7 +281,7 @@ class ReviewService:
                 "comment": r.comment,
                 "size_bought": r.size_bought,
                 "color_bought": r.color_bought,
-                "verified_purchase": r.verified_purchase,
+                "verified_purchase": r.has_verified_purchase,
                 "is_hidden": getattr(r, 'is_hidden', False),
                 "images": r.images or [],
                 "timestamp": r.timestamp

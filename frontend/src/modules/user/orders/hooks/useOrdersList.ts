@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from "react";
 import { notifications } from "@mantine/notifications";
 import { useAuthStore } from "@/shared/store/authStore";
 import {
+  markOrderProductReviewed,
   normalizeOrderStatus,
   type OrderData,
   type ReviewingItem,
@@ -181,13 +182,11 @@ export function useOrdersList() {
           color: "green",
         });
 
-        // Cập nhật trạng thái is_reviewed vào danh sách đơn
+        // Cập nhật sản phẩm đã đánh giá ở cả danh sách và cửa sổ chi tiết đang mở.
         if (reviewingItem.orderId) {
-          setOrders((prev) =>
-            prev.map((ord) =>
-              ord._id === reviewingItem.orderId ? { ...ord, is_reviewed: true } : ord
-            )
-          );
+          const { orderId, productId } = reviewingItem;
+          setOrders((prev) => prev.map((ord) => ord._id === orderId ? markOrderProductReviewed(ord, productId) : ord));
+          setSelectedOrder((prev) => prev?._id === orderId ? markOrderProductReviewed(prev, productId) : prev);
         }
         setReviewingItem(null);
         setReviewTitle("");

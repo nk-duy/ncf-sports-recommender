@@ -1,12 +1,18 @@
 'use client';
 
 import { Package, Tag } from 'lucide-react';
+import type { ReactNode } from 'react';
 import type { PublicOrderData, PublicOrderItem } from '../../types';
 
 const ORDER_SUMMARY_FALLBACK_IMG =
   'https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=200&q=80';
 
-export default function OrderSummary({ order }: { order?: PublicOrderData | null }) {
+interface OrderSummaryProps {
+  order?: PublicOrderData | null;
+  renderItemAction?: (item: PublicOrderItem) => ReactNode;
+}
+
+export default function OrderSummary({ order, renderItemAction }: OrderSummaryProps) {
   const items: PublicOrderItem[] = order?.items || [];
   const subtotal = order?.subtotal || order?.total_amount || 0;
   const shippingFee = order?.shipping_fee || 0;
@@ -78,6 +84,7 @@ export default function OrderSummary({ order }: { order?: PublicOrderData | null
                     <span className="font-bold text-sm sm:text-base text-slate-900 font-sans tabular-nums">
                       {formatPrice(itemTotal)}
                     </span>
+                    {renderItemAction && <div className="mt-1.5">{renderItemAction(item)}</div>}
                   </div>
                 </div>
               );

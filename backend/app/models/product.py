@@ -1,5 +1,6 @@
 from beanie import Document
 from pydantic import BaseModel, Field
+from pymongo import ASCENDING, IndexModel
 from typing import Optional, List, Dict, Any
 from datetime import datetime, timezone, timedelta
 
@@ -50,6 +51,7 @@ class Product(Document):
     variants: Optional[List[ProductVariant]] = Field(default=[], description="Danh sách phân loại biến thể (Màu, Size, Tồn kho)")
     gender: Optional[str] = Field(default="Unisex", description="Giới tính (Nam, Nữ, Unisex)")
     stock: Optional[int] = Field(default=100, description="Số lượng tồn kho")
+    inventory_version: int = 0
     description: Optional[str] = Field(default="", description="Mô tả chi tiết sản phẩm")
     discount_percent: Optional[int] = Field(default=0, description="Phần trăm giảm giá (nếu có)")
     discount_start_date: Optional[datetime] = Field(default=None, description="Thời gian bắt đầu giảm giá")
@@ -66,7 +68,7 @@ class Product(Document):
     class Settings:
         name = "products"
         indexes = [
-            "product_id",
+            IndexModel([("product_id", ASCENDING)], name="uq_product_id", unique=True),
             [("sport_type", 1), ("product_type", 1), ("price", 1)],
             [("is_active", 1), ("is_hidden", 1), ("is_deleted", 1)],
             [("is_hidden", 1), ("is_deleted", 1)],

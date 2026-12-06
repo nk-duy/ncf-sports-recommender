@@ -1,7 +1,9 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
 from typing import List, Optional
 from pydantic import BaseModel
+from app.models.review import Review
 from app.schemas.review import ReviewCreate, ReviewResponse, FeaturedReviewResponse, AdminReviewListResponse
+from app.services.order_service import order_service
 from app.services.review_service import review_service
 from app.api.deps import get_current_user, get_current_admin_user
 from app.models.user import User
@@ -30,7 +32,7 @@ async def create_review(
         comment=review.comment,
         size_bought=review.size_bought,
         color_bought=review.color_bought,
-        verified_purchase=review.verified_purchase,
+        verified_purchase=review.has_verified_purchase,
         is_hidden=getattr(review, 'is_hidden', False),
         images=review.images,
         order_id=getattr(review, 'order_id', None),
@@ -58,7 +60,7 @@ async def get_product_reviews(product_id: str):
             comment=r.comment,
             size_bought=r.size_bought,
             color_bought=r.color_bought,
-            verified_purchase=r.verified_purchase,
+            verified_purchase=r.has_verified_purchase,
             is_hidden=getattr(r, 'is_hidden', False),
             images=r.images,
             timestamp=r.timestamp
@@ -82,7 +84,7 @@ async def get_my_reviews(current_user: User = Depends(get_current_user)):
             comment=r.comment,
             size_bought=r.size_bought,
             color_bought=r.color_bought,
-            verified_purchase=r.verified_purchase,
+            verified_purchase=r.has_verified_purchase,
             is_hidden=getattr(r, 'is_hidden', False),
             images=r.images or [],
             order_id=getattr(r, 'order_id', None),
@@ -98,62 +100,20 @@ async def get_review_by_order(
     current_user: User = Depends(get_current_user)
 ):
     """Lấy chi tiết đánh giá của một đơn hàng (và sản phẩm) của user hiện tại"""
-    from app.models.review import Review
-    
-    clean_order_id = order_id.replace("#", "").strip()
     user_id_str = str(current_user.id)
-    
-    # 1. Tìm theo user_id và order_id (chính xác hoặc biến thể có/không có dấu #)
-    review = await Review.find_one({
-        "user_id": user_id_str,
-        "$or": [
-            {"order_id": order_id},
-            {"order_id": clean_order_id},
-            {"order_id": f"#{clean_order_id}"}
-        ]
-    })
-    
-    if not review:
-        review = await Review.find_one({
-            "$or": [
-                {"order_id": order_id},
-                {"order_id": clean_order_id},
-                {"order_id": f"#{clean_order_id}"}
-            ]
-        })
-        
-    # 2. Nếu chưa thấy và có product_id, tìm theo user_id và product_id
-    if not review and product_id:
-        review = await Review.find_one(
-            Review.user_id == user_id_str,
-            Review.product_id == product_id
-        )
-        
-    # 3. Nếu vẫn chưa thấy, tìm theo product_id của các sản phẩm trong đơn hàng
-    if not review:
-        try:
-            from app.models.order import Order
-            from bson import ObjectId
-            query = {}
-            if ObjectId.is_valid(clean_order_id):
-                query = {"$or": [{"_id": ObjectId(clean_order_id)}, {"_id": clean_order_id}]}
-            else:
-                query = {"_id": clean_order_id}
-            order_obj = await Order.find_one(query)
-            if order_obj and getattr(order_obj, "items", None):
-                for it in order_obj.items:
-                    p_id = getattr(it, "product_id", None)
-                    if p_id:
-                        found = await Review.find_one(
-                            Review.user_id == user_id_str,
-                            Review.product_id == p_id
-                        )
-                        if found:
-                            review = found
-                            break
-        except Exception:
-            pass
+    order = await order_service.get_order_by_id(order_id)
+    if order is None or order.user_id != user_id_str:
+        raise HTTPException(status_code=404, detail="Không tìm thấy đơn hàng này.")
 
+    product_ids = {item.product_id for item in order.items}
+    if product_id is not None:
+        product_ids.intersection_update({product_id})
+    query = {"user_id": user_id_str, "product_id": {"$in": list(product_ids)}}
+    reviews = Review.find({**query, "order_id": str(order.id)}).sort("-timestamp", "-_id")
+    review = await reviews.first_or_none()
+    if review is None:
+        # Đọc được đánh giá cũ lưu theo người dùng và sản phẩm của chính đơn này.
+        review = await Review.find(query).sort("-timestamp", "-_id").first_or_none()
     if not review:
         raise HTTPException(status_code=404, detail="Chưa tìm thấy đánh giá cho đơn hàng này")
         
@@ -168,7 +128,7 @@ async def get_review_by_order(
         comment=review.comment,
         size_bought=review.size_bought,
         color_bought=review.color_bought,
-        verified_purchase=review.verified_purchase,
+        verified_purchase=review.has_verified_purchase,
         is_hidden=getattr(review, 'is_hidden', False),
         images=review.images or [],
         order_id=getattr(review, 'order_id', None),

@@ -8,12 +8,12 @@ import {
   CheckCircle,
   Eye,
   XCircle,
-  Star,
   RotateCcw,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { OrderData, ReviewingItem, normalizeOrderStatus } from "./types";
 import OrderStatusBadge from "./OrderStatusBadge";
+import OrderItemReviewButton from "./OrderItemReviewButton";
 import { reorderItemsToCart } from "../utils/reorderHelper";
 
 interface OrderCardProps {
@@ -45,6 +45,7 @@ export default function OrderCard({
     minute: "2-digit",
   });
   const firstItem = order.items[0];
+  const reviewItem = order.items.find((item) => !item.is_reviewed) ?? firstItem;
   const remainingCount = order.items.length - 1;
   const normStatus = normalizeOrderStatus(order.status);
   const carrierName = order.carrier || order.shipping_method || "Giao Hàng Nhanh";
@@ -193,50 +194,13 @@ export default function OrderCard({
             </button>
           )}
 
-          {normStatus === "delivered" && !order.is_reviewed && (
-            <button
-              type="button"
-              onClick={() => {
-                if (order.items && order.items.length > 0) {
-                  const it = order.items[0];
-                  onOpenReview({
-                    productId: it.product_id,
-                    productName: it.product_name,
-                    size: it.size,
-                    color: it.color,
-                    imageUrl: it.image_url || it.image,
-                    orderId: order._id,
-                  });
-                }
-              }}
-              className="px-4 py-2 border border-amber-300 bg-amber-50/60 text-amber-700 hover:bg-amber-100 text-sm font-semibold rounded-lg transition-colors flex items-center shadow-sm cursor-pointer"
-            >
-              <Star size={16} className="mr-1.5 fill-amber-500 text-amber-500" />
-              Đánh giá sản phẩm
-            </button>
-          )}
-
-          {normStatus === "delivered" && order.is_reviewed && (
-            <button
-              type="button"
-              onClick={() => {
-                if (order.items && order.items.length > 0) {
-                  const it = order.items[0];
-                  onViewReview?.(order, {
-                    productId: it.product_id,
-                    productName: it.product_name,
-                    size: it.size,
-                    color: it.color,
-                    imageUrl: it.image_url || it.image,
-                    orderId: order._id,
-                  });
-                }
-              }}
-              className="px-4 py-2 border border-emerald-300 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 text-sm font-semibold rounded-lg transition-colors flex items-center shadow-sm cursor-pointer"
-            >
-              <CheckCircle size={16} className="mr-1.5 text-emerald-600" />
-              Xem lại đánh giá
-            </button>
+          {normStatus === "delivered" && reviewItem && (
+            <OrderItemReviewButton
+              item={reviewItem}
+              orderId={order._id}
+              onReview={onOpenReview}
+              onViewReview={onViewReview ? (target) => onViewReview(order, target) : undefined}
+            />
           )}
         </div>
       </div>

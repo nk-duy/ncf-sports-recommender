@@ -4,6 +4,7 @@ import logging
 from datetime import datetime
 from collections import defaultdict
 from typing import List, Dict, Any, Optional, Tuple
+from app.core.rec_utils import current_offline_metrics
 
 logger = logging.getLogger(__name__)
 
@@ -132,7 +133,7 @@ class AnalyticsService:
         if os.path.exists(self.mappings_path):
             try:
                 with open(self.mappings_path, "r", encoding="utf-8") as f:
-                    return json.load(f).get("metrics", {})
+                    return current_offline_metrics(json.load(f).get("metrics", {}))
             except Exception as e:
                 logger.warning(f"[AnalyticsService] Error reading mappings.json: {e}")
         return {}
@@ -221,8 +222,8 @@ class AnalyticsService:
         )
 
         offline_metrics = self._load_offline_metrics()
-        hr_at_10 = offline_metrics.get("hit_rate_at_10", 0.0)
-        ndcg_at_10 = offline_metrics.get("ndcg_at_10", 0.0)
+        hr_at_10 = offline_metrics.get("hit_rate_at_10", "Chưa đánh giá lại")
+        ndcg_at_10 = offline_metrics.get("ndcg_at_10", "Chưa đánh giá lại")
         loss = offline_metrics.get("loss", 0.0)
 
         conversion_rate, ai_revenue, ai_revenue_share = await self._calculate_conversion_and_ai_revenue(

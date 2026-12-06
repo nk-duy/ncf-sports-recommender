@@ -46,7 +46,7 @@ export function useProductReviews(productId: string) {
               rating: r.rating || 5,
               comment: r.comment || '',
               timestamp: r.timestamp || new Date().toISOString(),
-              verified_purchase: true,
+              verified_purchase: r.verified_purchase === true,
               images: r.images || [],
               size_bought: r.size_bought,
               color_bought: r.color_bought,
@@ -123,10 +123,10 @@ export function useProductReviews(productId: string) {
         body: JSON.stringify(payload),
       });
 
-      let returnedReview: RawReviewResponse | null = null;
-      if (res.ok) {
-        returnedReview = await res.json();
+      if (!res.ok) {
+        throw new Error(`Gửi đánh giá thất bại (${res.status}).`);
       }
+      const returnedReview: RawReviewResponse = await res.json();
 
       const newReviewObj: ReviewItem = {
         id: returnedReview?.id || 'rev-' + Date.now(),
@@ -135,10 +135,10 @@ export function useProductReviews(productId: string) {
         comment: newComment.trim(),
         images: reviewImages,
         timestamp: new Date().toISOString(),
-        verified_purchase: true,
+        verified_purchase: returnedReview.verified_purchase === true,
       };
 
-      setReviews([newReviewObj, ...reviews]);
+      setReviews((previous) => [newReviewObj, ...previous.filter((review) => review.id !== newReviewObj.id)]);
       setSubmitSuccess(true);
       setTimeout(() => {
         setIsWriteModalOpen(false);

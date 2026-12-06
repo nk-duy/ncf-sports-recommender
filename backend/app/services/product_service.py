@@ -1,6 +1,9 @@
 import random
 import uuid
 from typing import Any, Dict, List, Optional, Tuple
+from beanie.odm.queries.update import UpdateResponse
+from fastapi import HTTPException
+from pymongo.errors import DuplicateKeyError
 
 from app.models.product import Product, now_vn
 from app.models.user import User
@@ -260,7 +263,10 @@ class ProductService:
         ]
 
         new_product = Product(**payload)
-        await new_product.insert()
+        try:
+            await new_product.insert()
+        except DuplicateKeyError:
+            return None
         return new_product
 
     @staticmethod
@@ -275,6 +281,9 @@ class ProductService:
             return None
 
         update_data = product_data.model_dump(exclude_unset=True)
+        expected_inventory_version = update_data.pop("expected_inventory_version", None)
+        if update_data.get("stock") is None:
+            update_data.pop("stock", None)
         for forbidden_key in FORBIDDEN_CLIENT_AUDIT_KEYS:
             update_data.pop(forbidden_key, None)
 
@@ -302,33 +311,56 @@ class ProductService:
         if "variants" in update_data and update_data["variants"]:
             update_data["stock"] = sum_variant_stocks(update_data["variants"])
         elif "stock" in update_data and update_data["stock"] is not None:
-            update_data["stock"] = max(0, int(update_data["stock"]))
+            current_variants = update_data.get("variants", product.variants)
+            update_data["stock"] = (
+                sum_variant_stocks(current_variants)
+                if current_variants else max(0, int(update_data["stock"]))
+            )
 
+        inventory_version = None
+        if {"stock", "variants"} & update_data.keys():
+            inventory_version = (
+                product.inventory_version if expected_inventory_version is None else expected_inventory_version
+            )
+        return await ProductService._write_product_edit(product, update_data, admin_user, inventory_version)
+
+    @staticmethod
+    async def _write_product_edit(
+        product: Product,
+        update_data: Dict[str, Any],
+        admin_user: Optional[User],
+        inventory_version: int | None = None,
+    ) -> Optional[Product]:
         changes = collect_product_changes(product, update_data)
         now = now_vn()
         actor_label, actor_id, actor_email = format_admin_actor(admin_user)
+        query = {"_id": product.id}
+        fields = {key: {"$literal": value} for key, value in update_data.items()}
+        fields.update({"updated_at": now, "updated_by": {"$literal": actor_label}})
 
-        for key, value in update_data.items():
-            setattr(product, key, value)
-        product.updated_at = now
-        product.updated_by = actor_label
+        if inventory_version is not None:
+            query["inventory_version"] = inventory_version if inventory_version else {"$in": [0, None]}
+            fields["inventory_version"] = inventory_version + 1
 
         if changes:
-            history = list(product.edit_history or [])
             action_type = "status_change" if set(changes.keys()) <= STATUS_ONLY_FIELDS else "update"
-            history.append(
-                build_edit_log(
-                    actor_label=actor_label,
-                    actor_id=actor_id,
-                    actor_email=actor_email,
-                    edited_at=now,
-                    action=action_type,
-                    changes=changes,
-                )
+            entry = build_edit_log(
+                actor_label=actor_label,
+                actor_id=actor_id,
+                actor_email=actor_email,
+                edited_at=now,
+                action=action_type,
+                changes=changes,
             )
-            product.edit_history = history
+            fields["edit_history"] = {
+                "$concatArrays": [{"$ifNull": ["$edit_history", []]}, {"$literal": [entry.model_dump()]}]
+            }
 
-        await product.save()
+        product = await Product.find_one(query).update(
+            [{"$set": fields}], response_type=UpdateResponse.NEW_DOCUMENT
+        )
+        if product is None and inventory_version is not None:
+            raise HTTPException(status_code=409, detail="Tồn kho vừa thay đổi. Mở lại sản phẩm để xem số lượng hiện tại.")
         return product
 
     @staticmethod
@@ -342,31 +374,7 @@ class ProductService:
         if not product:
             return None
 
-        old_active = True if product.is_active is None else bool(product.is_active)
-        new_active = bool(is_active)
-        now = now_vn()
-        actor_label, actor_id, actor_email = format_admin_actor(admin_user)
-
-        product.is_active = new_active
-        product.updated_at = now
-        product.updated_by = actor_label
-
-        if old_active != new_active:
-            history = list(product.edit_history or [])
-            history.append(
-                build_edit_log(
-                    actor_label=actor_label,
-                    actor_id=actor_id,
-                    actor_email=actor_email,
-                    edited_at=now,
-                    action="status_change",
-                    changes={"is_active": {"old": old_active, "new": new_active}},
-                )
-            )
-            product.edit_history = history
-
-        await product.save()
-        return product
+        return await ProductService._write_product_edit(product, {"is_active": is_active}, admin_user)
 
     @staticmethod
     async def get_product_history(product_id: str) -> Optional[Dict[str, Any]]:
@@ -439,9 +447,7 @@ class ProductService:
             return False, "Không tìm thấy sản phẩm", 404
 
         dep_check = await ProductService.check_product_dependencies(product_id)
-        if dep_check["order_count"] > 0:
-            return False, dep_check["reason"], 409
-        if not dep_check["can_delete"] and not force:
+        if not dep_check["can_delete"]:
             return False, dep_check["reason"], 409
 
         await product.delete()

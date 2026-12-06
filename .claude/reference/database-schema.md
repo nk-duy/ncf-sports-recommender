@@ -12,7 +12,7 @@ Tập hợp chính lưu trữ kho hàng thể thao và metadata danh mục:
 
 ```python
 class Product(Document):
-    product_id: str = Field(default_factory=lambda: str(uuid.uuid4()), unique=True)
+    product_id: str                     # Mã nghiệp vụ, chỉ mục duy nhất uq_product_id
     name: str                           # Tên sản phẩm thể thao (VD: Giày Cầu Lông Yonex Eclipsion Z3)
     slug: Optional[str] = None          # Đường dẫn thân thiện SEO
     price: float                        # Giá bán thực tế (VND)
@@ -30,6 +30,7 @@ class Product(Document):
     sizes: List[str] = []               # Kích cỡ khả dụng: 38, 39, 40, L, XL, Freesize...
     colors: List[str] = []              # Màu sắc: Đen, Trắng, Đỏ, Xanh Navy...
     stock: int = 100                    # Số lượng tồn kho
+    inventory_version: int = 0         # Tăng sau thay đổi tồn kho hoặc biến thể
     gender: Optional[str] = "Unisex"    # Nam, Nữ, Unisex, Trẻ em
     description: Optional[str] = ""     # Mô tả chi tiết chất liệu, công nghệ thể thao
     is_hidden: bool = False             # Ẩn khỏi catalog storefront
@@ -67,25 +68,31 @@ Quản lý thông tin đơn hàng và tiến trình giao vận:
 
 ```python
 class Order(Document):
-    order_id: str = Field(default_factory=lambda: str(uuid.uuid4()), unique=True)
-    tracking_code: str                  # Mã vận đơn tra cứu (VD: KD891234VN)
-    user_id: Optional[str] = None       # ID người dùng (nếu đã đăng nhập)
+    # MongoDB sinh _id (ObjectId). API trả giá trị này dưới tên order_id khi tạo đơn.
+    tracking_code: str | None = None
+    user_id: str | None = None          # Chuỗi của users._id khi khách đăng nhập
+    guest_access_hash: str | None = None  # SHA-256 mã truy cập đơn khách
     customer_name: str
     customer_phone: str
-    customer_email: Optional[str] = None
-    shipping_address: str
-    items: List[OrderItem]              # [product_id, name, price, quantity, size, color, image_url]
-    subtotal: float                     # Tiền hàng
-    shipping_fee: float                 # Phí vận chuyển
-    discount_amount: float = 0.0        # Số tiền giảm giá từ voucher
-    total_amount: float                 # Tổng thanh toán cuối cùng
-    payment_method: str                 # "cod", "vnpay", "qr_transfer"
-    payment_status: str = "pending"     # "pending", "paid", "refunded"
-    order_status: str = "pending"       # "pending", "confirmed", "shipping", "delivered", "cancelled"
-    timeline: List[OrderTimelineEvent]  # Lịch sử các mốc thời gian cập nhật trạng thái
-    notes: Optional[str] = None
+    customer_address: str
+    items: List[OrderItem]              # Giá và tên tại thời điểm mua, số lượng và biến thể đã giữ kho
+    subtotal: float
+    shipping_fee: float
+    voucher_code: str | None = None
+    voucher_id: PydanticObjectId | None = None
+    discount_amount: float = 0.0
+    total_amount: float
+    payment_method: str                 # COD, BANK_TRANSFER, VNPAY, MOMO
+    payment_status: str = "unpaid"      # unpaid, paid, refunded
+    payment_reference: str | None = None
+    paid_at: datetime | None = None
+    status: str = "pending"
     created_at: datetime
 ```
+
+Mỗi dòng đơn mới lưu `inventory_product_id` và `reserved_variant` để thao tác hủy hoàn đúng kho. Tiền của đơn mới được làm tròn theo đồng VND khi tính, các trường `float` vẫn đọc được dữ liệu đã lưu từ trước.
+
+Chỉ mục duy nhất có điều kiện trên `checkout_key` bảo đảm một mã xác nhận chỉ tạo một đơn trong phạm vi khách tương ứng. `orders.is_reviewed` được tính theo cờ đánh giá của từng dòng trong `items`.
 
 ---
 
@@ -97,8 +104,9 @@ Thu thập hành vi người dùng làm tập dữ liệu huấn luyện cho m�
 class Interaction(Document):
     user_id: str                        # Mã khách hàng
     product_id: str                     # Mã sản phẩm tương tác
-    interaction_type: str               # "view", "like", "add_to_cart", "purchase", "rating"
-    rating: Optional[float] = 1.0       # Trọng số phản hồi ngầm định hoặc điểm đánh giá
+    interaction_type: str               # "view", "click", "add_to_cart", "wishlist", "purchase", "review", "positive_review"
+    rating: Optional[float] = None      # Trọng số phản hồi ngầm định hoặc điểm đánh giá
+    order_id: Optional[str] = None      # Chuỗi của orders._id cho sự kiện purchase
     timestamp: datetime = Field(default_factory=datetime.utcnow)
 ```
 
@@ -106,7 +114,7 @@ class Interaction(Document):
 
 ## 5. Other Collections
 
-- **`vouchers` (`Voucher`):** `code`, `discount_type` (percent/fixed), `discount_val`, `min_order_value`, `max_discount`, `usage_limit`, `used_count`, `valid_until`.
-- **`reviews` (`Review`):** `product_id`, `user_id`, `user_name`, `rating` (1-5), `comment`, `avatar_url`, `created_at`.
+- **`vouchers` (`Voucher`):** `code` có chỉ mục duy nhất `uq_voucher_code`, `discount_type` (percent/fixed/freeship), `discount_value`, `min_order_value`, `max_discount`, `usage_limit`, `used_count`, `valid_until`.
+- **`reviews` (`Review`):** `product_id`, `user_id`, `user_name`, `rating` (1-5), `comment`, `avatar_url`, `timestamp`, `order_id` và `verified_purchase`. Nhãn mua hàng xác thực cần có mã của đơn đã giao được xác minh khi lưu đánh giá.
 - **`banners` (`Banner`):** `title`, `image_url`, `link_url`, `position` ("hero", "promo_split"), `is_active`, `sort_order`.
 - **`attributes` (`Attribute`):** Nhóm thuộc tính cấu hình danh mục thể thao (`sport_type`, `sizes`, `colors`, `brands`).

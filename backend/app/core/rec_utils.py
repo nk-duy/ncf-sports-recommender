@@ -2,6 +2,15 @@ import re
 from typing import List
 from app.models.product import Product
 
+OFFLINE_EVALUATION_PROTOCOL = "Chronological Leave-One-Out with 99 Negatives (Train Context Only, Ties by Product ID)"
+
+
+def current_offline_metrics(metrics: dict) -> dict:
+    if metrics.get("evaluation_protocol") == OFFLINE_EVALUATION_PROTOCOL:
+        return metrics
+    return {}
+
+
 def filter_duplicate_recommendations(products: List[Product], max_count: int) -> List[Product]:
     """
     Bộ lọc khử trùng lặp 3 tầng khắt khe cho danh sách gợi ý:

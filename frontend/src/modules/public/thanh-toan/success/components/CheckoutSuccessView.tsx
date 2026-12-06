@@ -7,7 +7,7 @@ import { Printer, Search, ShoppingBag, Store, Truck } from 'lucide-react';
 import CheckoutProgress from '../../flow/components/CheckoutProgress';
 import TrustStrip from '../../shared/components/TrustStrip';
 import type { PublicOrderData } from '../../types';
-import { getCustomerAuthHeaders } from '@/shared/lib/authHeader';
+import { getOrderAuthHeaders } from '@/shared/lib/authHeader';
 import OrderSuccessHero from './OrderSuccessHero';
 import OrderTimeline from './OrderTimeline';
 import OrderSummary from './OrderSummary';
@@ -32,7 +32,7 @@ export default function CheckoutSuccessView() {
     const apiUrl = rawApiUrl.endsWith('/api/v1') ? rawApiUrl : `${rawApiUrl}/api/v1`;
 
     fetch(`${apiUrl}/orders/${encodeURIComponent(orderId)}`, {
-      headers: getCustomerAuthHeaders(),
+      headers: getOrderAuthHeaders(orderId),
     })
       .then((res) => (res.ok ? res.json() : null))
       .then((data: PublicOrderData | null) => {

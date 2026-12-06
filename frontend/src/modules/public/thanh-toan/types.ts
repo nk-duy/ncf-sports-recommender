@@ -12,6 +12,7 @@ export interface PublicOrderItem {
   color?: string;
   image_url?: string;
   image?: string;
+  is_reviewed?: boolean;
 }
 
 export interface PublicOrderData {

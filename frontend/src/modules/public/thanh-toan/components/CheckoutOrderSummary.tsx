@@ -11,6 +11,7 @@ import {
   describeVoucher,
   fetchVoucherByCode,
   formatVND,
+  getShippingOption,
   getVoucherError,
   type Voucher,
 } from '@/shared/lib/cart';
@@ -24,6 +25,10 @@ interface CheckoutOrderSummaryProps {
   discountAmount: number;
   finalTotal: number;
   loading: boolean;
+  quoteReady: boolean;
+  quoteError: string | null;
+  voucherWarning: string | null;
+  onRetryQuote: () => void;
   onPlaceOrder: () => void;
 }
 
@@ -34,9 +39,13 @@ export default function CheckoutOrderSummary({
   discountAmount,
   finalTotal,
   loading,
+  quoteReady,
+  quoteError,
+  voucherWarning,
+  onRetryQuote,
   onPlaceOrder,
 }: CheckoutOrderSummaryProps) {
-  const { appliedVoucher, setAppliedVoucher } = useCheckoutStore();
+  const { appliedVoucher, setAppliedVoucher, shipping_id } = useCheckoutStore();
   const [voucherCode, setVoucherCode] = useState('');
   const [isApplyingVoucher, setIsApplyingVoucher] = useState(false);
   const [isVoucherModalOpen, setIsVoucherModalOpen] = useState(false);
@@ -44,7 +53,9 @@ export default function CheckoutOrderSummary({
   const [isItemsExpanded, setIsItemsExpanded] = useState(true);
 
   const totalQuantity = items.reduce((sum, item) => sum + (item.quantity || 1), 0);
-  const voucherError = appliedVoucher ? getVoucherError(appliedVoucher, total) : null;
+  const voucherError = appliedVoucher && (quoteReady ? voucherWarning : getVoucherError(appliedVoucher, total));
+  const regularShippingFee = getShippingOption(shipping_id).price;
+  const quotePending = !quoteReady && !quoteError;
 
   useEffect(() => {
     fetch(`${API_BASE}/vouchers`)
@@ -66,18 +77,13 @@ export default function CheckoutOrderSummary({
     setIsApplyingVoucher(true);
     try {
       const voucher = await fetchVoucherByCode(voucherCode);
-      const error = getVoucherError(voucher, total);
+      const error = quoteReady ? getVoucherError(voucher, total) : null;
       if (error) {
         notifications.show({ title: 'Không thể dùng', message: error, color: 'red' });
         return;
       }
       setAppliedVoucher(voucher);
       setVoucherCode('');
-      notifications.show({
-        title: 'Áp dụng thành công',
-        message: `${voucher.code}: ${describeVoucher(voucher)}`,
-        color: 'green',
-      });
     } catch (error: unknown) {
       const message = error instanceof Error && error.message ? error.message : 'Mã giảm giá không tồn tại.';
       notifications.show({ title: 'Lỗi', message, color: 'red' });
@@ -160,7 +166,7 @@ export default function CheckoutOrderSummary({
             <div className="flex items-center gap-1.5 min-w-0">
               <Check size={14} className="text-emerald-600 shrink-0" />
               <div className="truncate">
-                <strong>{appliedVoucher.code}</strong>: {describeVoucher(appliedVoucher)}
+                <strong>{appliedVoucher.code}</strong>: {voucherError ?? describeVoucher(appliedVoucher)}
               </div>
             </div>
             <button
@@ -185,16 +191,16 @@ export default function CheckoutOrderSummary({
         <div className="flex justify-between items-center">
           <span>Phí giao hàng:</span>
           <div>
-            {total >= 500000 && shippingFee === 0 ? (
+            {shippingFee < regularShippingFee && shippingFee === 0 ? (
               <div className="flex items-center gap-1.5">
-                <span className="text-gray-400 line-through tabular-nums">30.000đ</span>
+                <span className="text-gray-400 line-through tabular-nums">{formatVND(regularShippingFee)}</span>
                 <span className="font-bold text-emerald-700 bg-emerald-100/70 px-1.5 py-0.5 rounded text-[11px]">
                   Miễn phí
                 </span>
               </div>
-            ) : total >= 500000 ? (
+            ) : shippingFee < regularShippingFee ? (
               <div className="flex items-center gap-1.5">
-                <span className="text-gray-400 line-through tabular-nums">60.000đ</span>
+                <span className="text-gray-400 line-through tabular-nums">{formatVND(regularShippingFee)}</span>
                 <span className="font-bold text-gray-900 tabular-nums">{formatVND(shippingFee)}</span>
               </div>
             ) : (
@@ -223,16 +229,24 @@ export default function CheckoutOrderSummary({
 
       {/* Primary CTA Submit Button */}
       <div className="space-y-3 pt-2">
+        {quoteError && (
+          <div role="alert" className="flex items-center justify-between gap-2 rounded-xl bg-red-50 px-3 py-2 text-xs text-red-700">
+            <span>{quoteError}</span>
+            <button type="button" onClick={onRetryQuote} className="shrink-0 font-semibold underline">
+              Thử lại
+            </button>
+          </div>
+        )}
         <button
           type="button"
           onClick={onPlaceOrder}
-          disabled={loading || items.length === 0}
+          disabled={loading || !quoteReady || items.length === 0}
           className="w-full py-4 px-6 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white font-extrabold rounded-2xl shadow-lg shadow-blue-500/25 flex items-center justify-center gap-2 text-base tracking-wide transition-colors transform active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed disabled:shadow-none cursor-pointer"
         >
-          {loading ? (
+          {loading || quotePending ? (
             <>
               <Loader2 size={18} className="animate-spin" />
-              <span>Đang xử lý đơn hàng...</span>
+              <span>{loading ? 'Đang xử lý đơn hàng...' : 'Đang cập nhật tổng tiền...'}</span>
             </>
           ) : (
             <>

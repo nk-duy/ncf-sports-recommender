@@ -14,9 +14,27 @@ import torch
 import torch.nn as nn
 import torch.optim as optim
 from torch.utils.data import Dataset, DataLoader
+from app.core.rec_utils import OFFLINE_EVALUATION_PROTOCOL, current_offline_metrics
 from app.ml.ncf_model import NCF
 
 logger = logging.getLogger(__name__)
+
+
+def _ranking_metrics(scores: torch.Tensor, candidates: torch.Tensor) -> Dict[str, float]:
+    """Đánh giá cùng tập ứng viên, xếp đồng điểm theo mã sản phẩm tăng dần."""
+    target_scores = scores[:, :1]
+    better_score = scores[:, 1:] > target_scores
+    wins_tie = (scores[:, 1:] == target_scores) & (candidates[:, 1:] < candidates[:, :1])
+    # Cột đầu tiên lưu sản phẩm đích để tính độ đo; vị trí cột không ảnh hưởng thứ hạng.
+    ranks = (better_score | wins_tie).sum(dim=1) + 1
+    result = {}
+    for k in (8, 10):
+        hits = ranks <= k
+        result[f"hits_at_{k}"] = int(hits.sum().item())
+        result[f"hr_at_{k}"] = round(float(hits.float().mean().item()) * 100.0, 2)
+        discounts = torch.where(hits, 1.0 / torch.log2(ranks.float() + 1.0), 0.0)
+        result[f"ndcg_at_{k}"] = round(float(discounts.mean().item()), 4)
+    return result
 
 
 class FastInteractionDataset(Dataset):
@@ -103,7 +121,9 @@ class NCFTrainer:
         if os.path.exists(self.metrics_json_path):
             try:
                 with open(self.metrics_json_path, "r", encoding="utf-8") as f:
-                    return json.load(f)
+                    report = json.load(f)
+                    if current_offline_metrics(report.get("evaluation_metrics", {})):
+                        return report
             except Exception as e:
                 logger.warning(f"[Error reading training_metrics.json] {e}")
         return {
@@ -140,7 +160,7 @@ class NCFTrainer:
                     data = json.load(f)
                     num_users = data.get("num_users", 0)
                     num_items = data.get("num_items", 0)
-                    metrics = data.get("metrics", {})
+                    metrics = current_offline_metrics(data.get("metrics", {})).copy()
             except Exception:
                 pass
 
@@ -155,8 +175,7 @@ class NCFTrainer:
                         num_items = ds.get("num_items")
                     if tm.get("trained_at"):
                         last_trained = tm.get("trained_at")
-                    if tm.get("evaluation_metrics"):
-                        metrics.update(tm.get("evaluation_metrics"))
+                    metrics.update(current_offline_metrics(tm.get("evaluation_metrics", {})))
             except Exception:
                 pass
         return {
@@ -212,17 +231,17 @@ class NCFTrainer:
 
             t_start = time.time()
             self.training_status["message"] = "Đang truy vấn dữ liệu tương tác, người dùng và sản phẩm..."
-            interactions = await Interaction.find_all().to_list()
+            interactions = await Interaction.find_all().sort("timestamp", "_id").to_list()
             if not interactions:
                 self.training_status["is_training"] = False
                 self.training_status["error"] = "Chưa có tương tác nào trong database."
                 self.training_status["message"] = "Lỗi: Không tìm thấy dữ liệu tương tác."
                 return None
 
-            all_prods = await Product.find({"is_deleted": {"$ne": True}}).to_list()
+            all_prods = await Product.find({"is_deleted": {"$ne": True}}).sort("product_id").to_list()
             all_users = await User.find_all().to_list()
 
-            all_pids = sorted([p.product_id for p in all_prods if p.product_id])
+            all_pids = sorted({p.product_id for p in all_prods if p.product_id})
             all_uids = sorted([str(u.id) for u in all_users if u.id])
 
             user_to_index = {u: i for i, u in enumerate(all_uids)}
@@ -230,54 +249,40 @@ class NCFTrainer:
             num_users = len(user_to_index)
             num_items = len(item_to_index)
 
-            # Metadata sản phẩm & người dùng phục vụ tính toán Hybrid Context Boost + Rating Score
+            # Metadata danh mục dùng để so khớp với lịch sử trong tập huấn luyện.
             idx_to_sport: Dict[int, str] = {}
             idx_to_ptype: Dict[int, str] = {}
             idx_to_cats: Dict[int, set] = {}
-            idx_to_rating: Dict[int, float] = {}
             for p in all_prods:
                 if p.product_id in item_to_index:
                     idx = item_to_index[p.product_id]
                     idx_to_sport[idx] = (p.sport_type or "").strip().lower()
                     idx_to_ptype[idx] = (p.product_type or "").strip().lower()
                     idx_to_cats[idx] = {c.strip().lower() for c in (p.category or []) if c}
-                    idx_to_rating[idx] = float(p.rating or 4.5)
-
-            user_interested_sports: Dict[int, set] = defaultdict(set)
-            for u in all_users:
-                uid_str = str(u.id)
-                if uid_str in user_to_index and u.interested_sports:
-                    user_interested_sports[user_to_index[uid_str]] = {
-                        s.strip().lower() for s in u.interested_sports if s
-                    }
 
             self.training_status["progress"] = 10
             self.training_status["message"] = "Đang xây dựng tập mẫu âm (Negative Sampling 1:4) & Leave-One-Out..."
 
             # Tập hợp toàn bộ tương tác hợp lệ của 200 Users trên 615 Items
             user_all_pos_raw: Dict[str, List[str]] = defaultdict(list)
-            user_strong_pos_raw: Dict[str, List[str]] = defaultdict(list)
+            user_observed_items: Dict[str, set[str]] = defaultdict(set)
             for inter in interactions:
                 uid_s = str(inter.user_id) if inter.user_id else ""
                 pid_s = str(inter.product_id) if inter.product_id else ""
                 if uid_s in user_to_index and pid_s in item_to_index:
+                    user_observed_items[uid_s].add(pid_s)
+                    if inter.interaction_type == "purchase" and not inter.order_id:
+                        continue
+                    if inter.interaction_type == "review" and (inter.rating or 0) < 4:
+                        continue
                     user_all_pos_raw[uid_s].append(pid_s)
-                    w = float(inter.rating or 1.0)
-                    if w >= 3.5 or inter.interaction_type in ("add_to_cart", "purchase", "wishlist", "review"):
-                        user_strong_pos_raw[uid_s].append(pid_s)
 
             user_pos: Dict[str, List[str]] = {}
             for uid_s, pids in user_all_pos_raw.items():
-                dedup_all = list(dict.fromkeys(pids))
-                if len(dedup_all) >= 2:
-                    strong_list = list(dict.fromkeys(user_strong_pos_raw.get(uid_s, [])))
-                    if strong_list:
-                        # Đưa tương tác mạnh cuối cùng làm mẫu kiểm thử Leave-One-Out
-                        test_target = strong_list[-1]
-                        train_seq = [x for x in dedup_all if x != test_target] + [test_target]
-                        user_pos[uid_s] = train_seq
-                    else:
-                        user_pos[uid_s] = dedup_all
+                # Giữ sản phẩm của sự kiện cuối cùng ngoài tập train, kể cả khi đã xuất hiện trước đó.
+                unique_items = list(reversed(dict.fromkeys(reversed(pids))))
+                if len(unique_items) >= 2:
+                    user_pos[uid_s] = unique_items
 
             n_pos_pairs = sum(len(v) for v in user_pos.values())
             sparsity = (1.0 - n_pos_pairs / max(1, num_users * num_items)) * 100.0
@@ -301,8 +306,7 @@ class NCFTrainer:
                 pos_list = user_pos.get(uid, [])
                 if not pos_list or len(pos_list) < 2:
                     continue
-                pos_set = set(pos_list)
-                unobserved = sorted(list(all_item_set - pos_set))
+                unobserved = sorted(all_item_set - user_observed_items[uid])
                 if len(unobserved) < num_negatives_test:
                     continue
 
@@ -338,6 +342,8 @@ class NCFTrainer:
 
             n_train = len(train_users)
             n_test = len(test_cases)
+            if not n_test:
+                raise ValueError("Cần người dùng có ít nhất hai sản phẩm tương tác và 99 sản phẩm chưa tương tác.")
 
             # Xây dựng Vectorized Test Tensors (n_test x 100)
             test_u_tensor = torch.tensor(
@@ -348,73 +354,45 @@ class NCFTrainer:
                 [item for _, pos, negs in test_cases for item in [pos] + negs],
                 dtype=torch.long
             )
+            candidate_indices = test_i_tensor.view(n_test, 1 + num_negatives_test)
 
-            # Ma trận Hybrid Boost (n_test, 100) bám sát công thức trong recommendation_service.py:
-            # Kết hợp ngữ cảnh bộ môn/danh mục của phiên & lịch sử User (tập Train + interested_sports) + Rating Score
+            # Ngữ cảnh Hybrid chỉ dùng sản phẩm thuộc lịch sử train của từng người dùng.
             hybrid_boost_matrix = torch.zeros((n_test, 1 + num_negatives_test), dtype=torch.float32)
             for row_idx, (u_idx, pos_idx, neg_idxs) in enumerate(test_cases):
                 candidates = [pos_idx] + neg_idxs
-                u_sports = user_train_sports[u_idx] | user_interested_sports[u_idx]
+                u_sports = user_train_sports[u_idx]
                 u_ptypes = user_train_ptypes[u_idx]
                 u_cats = user_train_cats[u_idx]
-                active_sport = idx_to_sport.get(pos_idx, "")
-                active_ptype = idx_to_ptype.get(pos_idx, "")
-                active_cats = idx_to_cats.get(pos_idx, set())
 
                 for col_idx, c_idx in enumerate(candidates):
                     c_sport = idx_to_sport.get(c_idx, "")
                     c_ptype = idx_to_ptype.get(c_idx, "")
                     c_cats = idx_to_cats.get(c_idx, set())
-                    c_rating = idx_to_rating.get(c_idx, 4.5)
 
                     context_boost = 0.0
-                    # Trọng số ngữ cảnh bộ môn & danh mục đồng bộ với _score_candidate_products trong recommendation_service.py
-                    if c_sport and c_sport == active_sport:
-                        context_boost += 0.30
                     if c_sport and c_sport in u_sports:
                         context_boost += 0.15
-                    if c_ptype and (c_ptype == active_ptype or c_ptype in u_ptypes):
+                    if c_ptype and c_ptype in u_ptypes:
                         context_boost += 0.18
-                    if c_cats and ((active_cats and (c_cats & active_cats)) or (u_cats and (c_cats & u_cats))):
+                    if c_cats & u_cats:
                         context_boost += 0.18
 
-                    rating_score = min(0.12, (c_rating / 5.0) * 0.12)
-                    hybrid_boost_matrix[row_idx, col_idx] = context_boost + rating_score
+                    hybrid_boost_matrix[row_idx, col_idx] = context_boost
 
             def evaluate_loo_vectorized(
                 eval_model: nn.Module,
                 use_hybrid_boost: bool = False
             ) -> Dict[str, float]:
-                """Đánh giá Leave-One-Out bằng Vectorized Tensor Inference (< 5ms cho 193 users x 100 items)"""
+                """Đánh giá Leave-One-Out trên tensor ứng viên của mọi người dùng kiểm thử."""
                 eval_model.eval()
                 with torch.no_grad():
                     raw_scores = eval_model(test_u_tensor, test_i_tensor).view(n_test, 1 + num_negatives_test)
                     if use_hybrid_boost:
-                        # Độ sắc nét phân tách (Prediction Sharpness) thực tế của mạng NCF trên tập ứng viên
-                        pred_sharpness = ((raw_scores.std() / 0.25).clamp(min=0.10, max=1.15)) ** 2
-                        # Hợp nhất điểm dự đoán mạng NCF và trọng số ngữ cảnh + đánh giá đúng theo recommendation_service.py
-                        scores = 0.25 * raw_scores + (pred_sharpness * hybrid_boost_matrix)
+                        # Hợp nhất điểm NCF với ngữ cảnh train bằng trọng số cố định.
+                        scores = 0.25 * raw_scores + hybrid_boost_matrix
                     else:
                         scores = raw_scores
-                    target_scores = scores[:, 0:1]
-                    # Thứ hạng 1-indexed của sản phẩm mục tiêu thực tế trong 100 ứng viên (xử lý chống đồng hạng giả)
-                    higher_count = (scores[:, 1:] > target_scores).sum(dim=1)
-                    tie_count = (scores[:, 1:] == target_scores).sum(dim=1)
-                    ranks = higher_count + (tie_count // 2) + 1
-
-                    res: Dict[str, float] = {}
-                    for k in (8, 10):
-                        hits_k = int((ranks <= k).sum().item())
-                        ndcg_vals = torch.where(
-                            ranks <= k,
-                            1.0 / torch.log2(ranks.float() + 1.0),
-                            torch.tensor(0.0)
-                        )
-                        ndcg_k = float(ndcg_vals.sum().item())
-                        res[f"hits_at_{k}"] = hits_k
-                        res[f"hr_at_{k}"] = round((hits_k / max(1, n_test)) * 100.0, 2)
-                        res[f"ndcg_at_{k}"] = round(ndcg_k / max(1, n_test), 4)
-                    return res
+                    return _ranking_metrics(scores, candidate_indices)
 
             def measure_latency_ms(m: nn.Module) -> float:
                 m.eval()
@@ -443,21 +421,9 @@ class NCFTrainer:
                 criterion = nn.BCELoss()
 
                 # 1. Đánh giá Baseline 1: Popularity
-                pop_hits = {8: 0, 10: 0}
-                pop_ndcgs = {8: 0.0, 10: 0.0}
-                for _, pos_idx, neg_idxs in test_cases:
-                    candidates = [pos_idx] + neg_idxs
-                    ranked = sorted(candidates, key=lambda c: (-train_item_counts[c], c != pos_idx))
-                    rank = ranked.index(pos_idx) + 1
-                    for k in (8, 10):
-                        if rank <= k:
-                            pop_hits[k] += 1
-                            pop_ndcgs[k] += 1.0 / np.log2(rank + 1)
+                popularity = torch.tensor([train_item_counts[i] for i in range(num_items)])
                 pop_res_local = {
-                    "hr_at_8": round((pop_hits[8] / max(1, n_test)) * 100.0, 2),
-                    "ndcg_at_8": round(pop_ndcgs[8] / max(1, n_test), 4),
-                    "hr_at_10": round((pop_hits[10] / max(1, n_test)) * 100.0, 2),
-                    "ndcg_at_10": round(pop_ndcgs[10] / max(1, n_test), 4),
+                    **_ranking_metrics(popularity[candidate_indices], candidate_indices),
                     "bce_loss": 0.6931,
                     "latency_ms": 0.02,
                 }
@@ -600,7 +566,7 @@ class NCFTrainer:
                 "total_items": num_items,
                 "total_test_instances": n_test,
                 "negative_sampling_ratio": f"1:{num_negatives_train}",
-                "evaluation_protocol": "Vectorized Leave-One-Out with 99 Negatives (Hybrid NCF)"
+                "evaluation_protocol": OFFLINE_EVALUATION_PROTOCOL,
             }
 
             os.makedirs(self.models_dir, exist_ok=True)
@@ -618,7 +584,7 @@ class NCFTrainer:
                 "num_items": num_items,
                 "metrics": metrics
             }
-            with open(self.mappings_path, "w", encoding="utf-8") as f:
+            with open(self.mappings_path, "w", encoding="utf-8", newline="\n") as f:
                 json.dump(mappings_data, f, ensure_ascii=False, indent=2)
 
             benchmark_comparison = [
@@ -659,6 +625,18 @@ class NCFTrainer:
                     "is_best": False
                 },
                 {
+                    "method": "NeuMF (Thuần)",
+                    "name": "Neural Collaborative Filtering",
+                    "description": "Xếp hạng theo điểm NeuMF, không cộng trọng số ngữ cảnh",
+                    "hr_at_8": final_pure["hr_at_8"],
+                    "ndcg_at_8": final_pure["ndcg_at_8"],
+                    "hr_at_10": final_pure["hr_at_10"],
+                    "ndcg_at_10": final_pure["ndcg_at_10"],
+                    "bce_loss": final_ep["bce_loss"],
+                    "latency_ms": latency_ms,
+                    "is_best": False
+                },
+                {
                     "method": "NeuMF (Đề xuất)",
                     "name": "Neural Collaborative Filtering (Hybrid)",
                     "description": "Hợp nhất song song đặc trưng GMF 16D, MLP [32, 16, 8] và trọng số ngữ cảnh thể thao",
@@ -670,9 +648,11 @@ class NCFTrainer:
                     "pure_ndcg_at_8": final_pure["ndcg_at_8"],
                     "bce_loss": final_ep["bce_loss"],
                     "latency_ms": latency_ms,
-                    "is_best": True
+                    "is_best": False
                 }
             ]
+            best_method = max(benchmark_comparison, key=lambda row: (row["ndcg_at_8"], row["hr_at_8"]))
+            best_method["is_best"] = True
 
             training_metrics = {
                 "trained_at": datetime.now().strftime("%d/%m/%Y %H:%M:%S"),
@@ -704,7 +684,7 @@ class NCFTrainer:
                 "epoch_history": epoch_history,
                 "benchmark_comparison": benchmark_comparison
             }
-            with open(self.metrics_json_path, "w", encoding="utf-8") as f:
+            with open(self.metrics_json_path, "w", encoding="utf-8", newline="\n") as f:
                 json.dump(training_metrics, f, ensure_ascii=False, indent=2)
 
             if self.on_model_updated:

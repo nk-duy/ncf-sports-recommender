@@ -5,14 +5,13 @@ import {
   ArrowLeft,
   RotateCcw,
   XCircle,
-  Star,
   AlertCircle,
   Truck,
-  CheckCircle,
 } from "lucide-react";
 import OrderSummary from "@/modules/public/thanh-toan/success/components/OrderSummary";
 import OrderMetadata from "@/modules/public/thanh-toan/success/components/OrderMetadata";
 import OrderStatusBadge from "./OrderStatusBadge";
+import OrderItemReviewButton from "./OrderItemReviewButton";
 import OrderReviewModal from "./OrderReviewModal";
 import ViewReviewModal from "./ViewReviewModal";
 import { normalizeOrderStatus } from "./types";
@@ -137,47 +136,6 @@ export default function OrderDetailView({ id }: OrderDetailViewProps) {
             </button>
           )}
 
-          {normStatus === "delivered" && !order.is_reviewed && order.items && order.items.length > 0 && (
-            <button
-              type="button"
-              onClick={() => {
-                const first = order.items[0];
-                setReviewingItem({
-                  productId: first.product_id,
-                  productName: first.product_name,
-                  size: first.size,
-                  color: first.color,
-                  imageUrl: first.image_url || first.image,
-                  orderId: order._id,
-                });
-              }}
-              className="px-4 py-2 border border-amber-300 bg-amber-50 text-amber-700 hover:bg-amber-100 text-sm font-semibold rounded-lg transition-colors flex items-center shadow-xs cursor-pointer"
-            >
-              <Star size={16} className="mr-1.5 fill-amber-500 text-amber-500" />
-              Đánh giá sản phẩm
-            </button>
-          )}
-
-          {normStatus === "delivered" && order.is_reviewed && order.items && order.items.length > 0 && (
-            <button
-              type="button"
-              onClick={() => {
-                const first = order.items[0];
-                handleViewReview(order, {
-                  productId: first.product_id,
-                  productName: first.product_name,
-                  size: first.size,
-                  color: first.color,
-                  imageUrl: first.image_url || first.image,
-                  orderId: order._id,
-                });
-              }}
-              className="px-4 py-2 border border-emerald-300 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 text-sm font-semibold rounded-lg transition-colors flex items-center shadow-xs cursor-pointer"
-            >
-              <CheckCircle size={16} className="mr-1.5 text-emerald-600" />
-              Xem lại đánh giá
-            </button>
-          )}
         </div>
       </div>
 
@@ -198,7 +156,17 @@ export default function OrderDetailView({ id }: OrderDetailViewProps) {
 
       {/* Main Order Details Layout */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-        <OrderSummary order={order} />
+        <OrderSummary
+          order={order}
+          renderItemAction={normStatus === "delivered" ? (item) => (
+            <OrderItemReviewButton
+              item={item}
+              orderId={order._id}
+              onReview={setReviewingItem}
+              onViewReview={(target) => void handleViewReview(order, target)}
+            />
+          ) : undefined}
+        />
         <OrderMetadata order={order} />
       </div>
 

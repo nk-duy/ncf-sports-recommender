@@ -60,6 +60,11 @@ export function useProductForm({ editingProduct, onSuccess }: UseProductFormPara
   const [formData, setFormData] = useState<ProductFormData>(() =>
     buildInitialProductFormData(editingProduct, defaultMenu)
   );
+  const [initialInventory] = useState(() => ({
+    stock: formData.stock,
+    variants: JSON.stringify(formData.variants),
+    version: editingProduct?.inventory_version ?? 0,
+  }));
   const [selectedGenders, setSelectedGenders] = useState<string[]>(() =>
     parseInitialGenders(editingProduct)
   );
@@ -380,8 +385,16 @@ export function useProductForm({ editingProduct, onSuccess }: UseProductFormPara
             ? [primaryImage, ...formData.images.filter((u) => u !== primaryImage)]
             : [primaryImage];
 
+        const { stock, variants, ...productFields } = formData;
+        const inventoryChanged = !editingProduct || stock !== initialInventory.stock
+          || JSON.stringify(variants) !== initialInventory.variants;
         const payload = {
-          ...formData,
+          ...productFields,
+          ...(inventoryChanged && {
+            stock,
+            variants,
+            expected_inventory_version: editingProduct ? initialInventory.version : undefined,
+          }),
           product_id: formData.product_id.trim(),
           name: trimmedName,
           brand: finalBrand,
@@ -426,7 +439,7 @@ export function useProductForm({ editingProduct, onSuccess }: UseProductFormPara
         setLoading(false);
       }
     },
-    [formData, editingProduct, selectedGenders, menuSports, onSuccess]
+    [formData, editingProduct, initialInventory, selectedGenders, menuSports, onSuccess]
   );
 
   return {

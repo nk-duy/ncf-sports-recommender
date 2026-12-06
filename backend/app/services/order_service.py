@@ -1,203 +1,244 @@
 import logging
 import re
-from datetime import datetime
+import hashlib
+import json
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from decimal import Decimal
 from typing import List, Optional, Any
 from bson import ObjectId
 from beanie import PydanticObjectId
 from fastapi import HTTPException
+from pymongo.errors import DuplicateKeyError, OperationFailure
 
-from app.models.order import Order, OrderItem
-from app.models.product import Product
+from app.models.interaction import Interaction
+from app.models.order import Order, OrderItem, ReservedVariant
+from app.models.product import Product, ProductVariant
+from app.models.user import User
 from app.models.voucher import Voucher
-from app.schemas.order import OrderCreate
+from app.schemas.order import OrderCreate, OrderItemCreate, OrderPricingRequest, OrderQuote
+from app.core.commerce import (
+    SHIPPING_OPTIONS,
+    active_discount_percent,
+    discounted_vnd,
+    round_vnd,
+    shipping_fee,
+    voucher_availability,
+)
 from app.core.database import get_client
 from app.services.admin_service import admin_service
 
 logger = logging.getLogger(__name__)
 
-CANCELLED_STATUSES = {"cancelled", "rejected", "đã hủy", "từ chối"}
+CANCELLED_STATUSES = {"cancelled", "canceled", "rejected", "đã hủy", "từ chối"}
+DELIVERED_STATUSES = {"delivered", "completed", "đã giao", "hoàn thành"}
+PENDING_STATUSES = {"pending", "chờ duyệt", "chờ xác nhận"}
+
+
+@dataclass
+class _PricedOrder:
+    items: list[tuple[OrderItem, Product]]
+    shipping_name: str
+    voucher: Voucher | None
+    quote: OrderQuote
 
 
 class OrderService:
     @staticmethod
-    async def _validate_and_deduct_inventory(items: List[Any], session=None) -> None:
-        """Kiểm tra và trừ tồn kho sản phẩm & biến thể nguyên tử (Atomic Update chống Race Condition & Overselling)"""
-        collection = Product.get_pymongo_collection()
-        deducted_records = []
-
+    async def _with_transaction(operation):
+        client = get_client()
+        if client is None:
+            raise HTTPException(status_code=503, detail="Cơ sở dữ liệu đơn hàng chưa sẵn sàng.")
         try:
-            for item in items:
-                product = await Product.find_one(Product.product_id == item.product_id, session=session)
-                if not product:
-                    raise HTTPException(
-                        status_code=404,
-                        detail=f"Sản phẩm có mã '{item.product_id}' không tồn tại hoặc đã ngừng kinh doanh."
-                    )
-                if product.is_active is False or product.is_deleted is True:
-                    raise HTTPException(
-                        status_code=400,
-                        detail=f"Sản phẩm '{product.name}' đã ngừng kinh doanh và hiện không thể đặt mua."
-                    )
-
-                # Tìm phân loại biến thể phù hợp nếu khách có chọn size hoặc color
-                matching_variant = None
-                variants = product.variants or []
-                if variants and (item.size or item.color):
-                    for v in variants:
-                        size_match = not v.size or not item.size or v.size.strip().lower() == item.size.strip().lower()
-                        color_match = not v.color or not item.color or v.color.strip().lower() == item.color.strip().lower()
-                        if size_match and color_match:
-                            matching_variant = v
-                            break
-
-                # Thực hiện truy vấn cập nhật nguyên tử (Atomic Update)
-                if matching_variant:
-                    # Kiểm tra đồng thời cả tồn kho tổng và tồn kho của phân loại biến thể
-                    variant_elem = {"stock": {"$gte": item.quantity}}
-                    variant_filter = {"elem.stock": {"$gte": item.quantity}}
-                    if matching_variant.sku:
-                        variant_elem["sku"] = matching_variant.sku
-                        variant_filter["elem.sku"] = matching_variant.sku
-                    else:
-                        if matching_variant.size:
-                            variant_elem["size"] = matching_variant.size
-                            variant_filter["elem.size"] = matching_variant.size
-                        if matching_variant.color:
-                            variant_elem["color"] = matching_variant.color
-                            variant_filter["elem.color"] = matching_variant.color
-
-                    filter_query = {
-                        "product_id": item.product_id,
-                        "stock": {"$gte": item.quantity},
-                        "variants": {"$elemMatch": variant_elem}
-                    }
-                    update_op = {
-                        "$inc": {
-                            "stock": -item.quantity,
-                            "variants.$[elem].stock": -item.quantity
-                        }
-                    }
-                    update_kwargs: dict = {"array_filters": [variant_filter]}
-                    if session:
-                        update_kwargs["session"] = session
-
-                    res = await collection.update_one(filter_query, update_op, **update_kwargs)
-                    if res.modified_count == 0:
-                        # Kiểm tra xem do tổng kho hay do biến thể hết hàng để báo lỗi chi tiết
-                        latest_prod = await Product.find_one(Product.product_id == item.product_id, session=session)
-                        latest_stock = latest_prod.stock if latest_prod and latest_prod.stock is not None else 0
-                        if latest_stock < item.quantity:
-                            raise HTTPException(
-                                status_code=400,
-                                detail=f"Sản phẩm '{product.name}' chỉ còn {latest_stock} sản phẩm trong kho (bạn đặt {item.quantity})."
-                            )
-                        else:
-                            raise HTTPException(
-                                status_code=400,
-                                detail=f"Phân loại '{matching_variant.color or ''} - {matching_variant.size or ''}' của '{product.name}' không đủ số lượng trong kho."
-                            )
-                else:
-                    # Sản phẩm không có biến thể: Trừ kho tổng nguyên tử
-                    filter_query = {
-                        "product_id": item.product_id,
-                        "stock": {"$gte": item.quantity}
-                    }
-                    update_op = {
-                        "$inc": {"stock": -item.quantity}
-                    }
-                    update_kwargs = {}
-                    if session:
-                        update_kwargs["session"] = session
-
-                    res = await collection.update_one(filter_query, update_op, **update_kwargs)
-                    if res.modified_count == 0:
-                        latest_prod = await Product.find_one(Product.product_id == item.product_id, session=session)
-                        latest_stock = latest_prod.stock if latest_prod and latest_prod.stock is not None else 0
-                        raise HTTPException(
-                            status_code=400,
-                            detail=f"Sản phẩm '{product.name}' chỉ còn {latest_stock} sản phẩm trong kho (bạn đặt {item.quantity})."
-                        )
-
-                deducted_records.append((item, matching_variant))
-
-        except Exception as exc:
-            # Cơ chế bồi hoàn kho (Compensating Rollback) nếu xảy ra lỗi giữa chừng ở chế độ Standalone (không có replica set)
-            if session is None and deducted_records:
-                for d_item, d_var in deducted_records:
-                    try:
-                        if d_var:
-                            rb_filter = {}
-                            if d_var.sku:
-                                rb_filter["elem.sku"] = d_var.sku
-                            else:
-                                if d_var.size:
-                                    rb_filter["elem.size"] = d_var.size
-                                if d_var.color:
-                                    rb_filter["elem.color"] = d_var.color
-                            await collection.update_one(
-                                {"product_id": d_item.product_id},
-                                {
-                                    "$inc": {
-                                        "stock": d_item.quantity,
-                                        "variants.$[elem].stock": d_item.quantity
-                                    }
-                                },
-                                array_filters=[rb_filter]
-                            )
-                        else:
-                            await collection.update_one(
-                                {"product_id": d_item.product_id},
-                                {"$inc": {"stock": d_item.quantity}}
-                            )
-                    except Exception as rb_err:
-                        logger.error(f"[OrderService] Rollback stock error for {d_item.product_id}: {rb_err}")
-            raise exc
+            async with await client.start_session() as session:
+                return await session.with_transaction(operation)
+        except OperationFailure as exc:
+            if exc.code == 20 and "Transaction numbers are only allowed" in str(exc):
+                raise HTTPException(
+                    status_code=503,
+                    detail="Dịch vụ đặt hàng yêu cầu MongoDB replica set để bảo đảm tồn kho.",
+                ) from exc
+            raise
 
     @staticmethod
-    async def _validate_and_apply_voucher(voucher_code: Optional[str], session=None) -> None:
-        """Kiểm tra tính hợp lệ và ghi nhận lượt sử dụng mã giảm giá"""
-        if not voucher_code or not voucher_code.strip():
-            return
-
-        code_upper = voucher_code.strip().upper()
-        voucher = await Voucher.find_one(Voucher.code == code_upper, session=session)
-        if not voucher:
-            raise HTTPException(status_code=400, detail=f"Mã voucher '{code_upper}' không tồn tại.")
-        if not voucher.is_active:
-            raise HTTPException(status_code=400, detail=f"Mã voucher '{code_upper}' hiện không còn hiệu lực.")
-        if voucher.usage_limit is not None and (voucher.used_count or 0) >= voucher.usage_limit:
-            raise HTTPException(status_code=400, detail=f"Mã voucher '{code_upper}' đã hết lượt sử dụng.")
-
-        voucher.used_count = (voucher.used_count or 0) + 1
-        await voucher.save(session=session)
+    def _shipping(order_data: OrderPricingRequest, subtotal: int) -> tuple[str, int]:
+        shipping_id = order_data.shipping_id
+        if shipping_id is None and order_data.shipping_method:
+            selected = order_data.shipping_method.strip().casefold()
+            shipping_id = next(
+                (key for key, (name, _) in SHIPPING_OPTIONS.items() if selected in (key, name.casefold())),
+                None,
+            )
+            if shipping_id is None:
+                raise HTTPException(status_code=400, detail="Phương thức giao hàng không hợp lệ.")
+        option_id = shipping_id or "fast"
+        return SHIPPING_OPTIONS[option_id][0], shipping_fee(option_id, subtotal)
 
     @staticmethod
-    def _build_order_document(order_data: OrderCreate, user_id: Optional[str]) -> Order:
-        """Khởi tạo đối tượng Document Order với tính toán tổng tiền chuẩn xác"""
-        calculated_subtotal = order_data.subtotal
-        if not calculated_subtotal or calculated_subtotal <= 0:
-            calculated_subtotal = sum(item.price * item.quantity for item in order_data.items)
+    def _selection(size: str | None, color: str | None) -> tuple[str, str]:
+        cleaned_size = (size or "").strip().casefold()
+        return ("" if cleaned_size == "tiêu chuẩn" else cleaned_size, (color or "").strip().casefold())
 
-        return Order(
-            customer_name=order_data.customer_name,
-            customer_phone=order_data.customer_phone,
-            customer_address=order_data.customer_address,
-            payment_method=order_data.payment_method,
-            items=[OrderItem(**item.dict()) for item in order_data.items],
-            total_amount=order_data.total_amount,
-            shipping_fee=order_data.shipping_fee,
-            subtotal=calculated_subtotal,
-            voucher_code=order_data.voucher_code,
-            discount_amount=order_data.discount_amount,
-            shipping_method=order_data.shipping_method,
-            payment_status=getattr(order_data, "payment_status", None) or "unpaid",
-            payment_reference=(order_data.payment_reference or "").strip() or None,
-            user_id=user_id
+    @staticmethod
+    def _matching_variants(product: Product, item: OrderItemCreate | OrderItem) -> list[ProductVariant]:
+        selection = OrderService._selection(item.size, item.color)
+        return [
+            variant for variant in product.variants or []
+            if OrderService._selection(variant.size, variant.color) == selection
+        ]
+
+    @staticmethod
+    def _variant_filter(variant: ReservedVariant) -> dict:
+        if variant.sku:
+            return {"sku": variant.sku}
+        return {"size": variant.size or {"$in": [None, ""]}, "color": variant.color or {"$in": [None, ""]}}
+
+    @staticmethod
+    async def _price_item(item: OrderItemCreate, session) -> tuple[OrderItem, Product]:
+        product = await Product.find_one(Product.product_id == item.product_id, session=session)
+        if not product or product.is_active is False or product.is_deleted or product.is_hidden:
+            raise HTTPException(status_code=400, detail="Sản phẩm không còn được mở bán.")
+        variant = None
+        if product.variants:
+            variants = OrderService._matching_variants(product, item)
+            if len(variants) != 1:
+                raise HTTPException(status_code=400, detail=f"Phân loại của '{product.name}' không hợp lệ.")
+            variant = variants[0]
+            if variant.sku and sum(v.sku == variant.sku for v in product.variants) != 1:
+                raise HTTPException(status_code=409, detail=f"SKU của '{product.name}' bị trùng.")
+
+        price = Decimal(str(variant.price if variant and variant.price is not None else product.price))
+        if not price.is_finite() or price < 0:
+            raise HTTPException(status_code=409, detail=f"Giá bán của '{product.name}' không hợp lệ.")
+        now = datetime.now(timezone.utc)
+        return OrderItem(
+            product_id=product.product_id,
+            product_name=product.name,
+            quantity=item.quantity,
+            price=discounted_vnd(price, active_discount_percent(product, now)),
+            image_url=product.image_url,
+            size=(variant.size or "") if variant else item.size,
+            color=(variant.color or "") if variant else item.color,
+            inventory_product_id=product.id,
+            reserved_variant=(
+                ReservedVariant(sku=variant.sku, size=variant.size, color=variant.color) if variant else None
+            ),
+        ), product
+
+    @staticmethod
+    async def _validate_voucher(
+        code: str, priced_items: list[tuple[OrderItem, Product]], subtotal: int, shipping_fee: int, session
+    ) -> tuple[Voucher, int]:
+        voucher = await Voucher.find_one(Voucher.code == code, session=session)
+        availability = voucher_availability(voucher, datetime.now(timezone.utc))
+        errors = {
+            "inactive": "không còn hiệu lực",
+            "upcoming": "chưa đến ngày sử dụng",
+            "expired": "đã hết hạn",
+            "exhausted": "đã hết lượt sử dụng",
+            "invalid": "có cấu hình giảm giá không hợp lệ",
+        }
+        if availability:
+            raise HTTPException(status_code=400, detail=f"Mã voucher '{code}' {errors[availability]}.")
+        if subtotal < (voucher.min_order_value or 0):
+            raise HTTPException(status_code=400, detail=f"Đơn chưa đạt giá trị tối thiểu cho voucher '{code}'.")
+
+        eligible_subtotal = subtotal
+        if voucher.applicable_categories:
+            eligible_subtotal = 0
+            categories = {category.strip().casefold() for category in voucher.applicable_categories}
+            for item, product in priced_items:
+                labels = [*(product.category or []), product.sub_category or "", product.product_type or ""]
+                if categories.intersection(label.strip().casefold() for label in labels):
+                    eligible_subtotal += int(item.price) * item.quantity
+            if not eligible_subtotal:
+                raise HTTPException(status_code=400, detail=f"Đơn không có sản phẩm áp dụng voucher '{code}'.")
+
+        rate = Decimal(str(voucher.discount_value))
+        cap = Decimal(str(voucher.max_discount)) if voucher.max_discount is not None else None
+        if voucher.discount_type == "freeship":
+            discount = shipping_fee if cap is None else min(shipping_fee, cap)
+        elif voucher.discount_type == "fixed":
+            discount = min(rate, eligible_subtotal)
+        else:
+            discount = min(rate * eligible_subtotal / 100, eligible_subtotal)
+            if cap is not None:
+                discount = min(discount, cap)
+        amount = round_vnd(Decimal(discount))
+        if amount <= 0:
+            raise HTTPException(status_code=400, detail=f"Mã voucher '{code}' không giảm tiền cho đơn này.")
+        return voucher, amount
+
+    @staticmethod
+    async def _price_order(
+        order_data: OrderPricingRequest, session=None, *, preview: bool = False
+    ) -> _PricedOrder:
+        priced_items = [await OrderService._price_item(item, session) for item in order_data.items]
+        subtotal = sum(int(item.price) * item.quantity for item, _ in priced_items)
+        shipping_name, fee = OrderService._shipping(order_data, subtotal)
+        voucher_code = (order_data.voucher_code or "").strip().upper()
+        voucher = None
+        discount = 0
+        voucher_warning = None
+        if voucher_code:
+            try:
+                voucher, discount = await OrderService._validate_voucher(
+                    voucher_code, priced_items, subtotal, fee, session
+                )
+            except HTTPException as exc:
+                if not preview or exc.status_code != 400:
+                    raise
+                voucher_warning = exc.detail
+
+        quote = OrderQuote(
+            subtotal=subtotal,
+            shipping_fee=fee,
+            discount_amount=discount,
+            total_amount=subtotal + fee - discount,
+            item_prices=[int(item.price) for item, _ in priced_items],
+            voucher_code=voucher.code if voucher else None,
+            voucher_warning=voucher_warning,
         )
+        return _PricedOrder(priced_items, shipping_name, voucher, quote)
+
+    @staticmethod
+    async def get_order_quote(order_data: OrderPricingRequest) -> OrderQuote:
+        """Tính tổng thanh toán theo dữ liệu hiện tại trước khi khách xác nhận đơn."""
+        return (await OrderService._price_order(order_data, preview=True)).quote
+
+    @staticmethod
+    async def _adjust_inventory(
+        item: OrderItem, product_id: PydanticObjectId, variant: ReservedVariant | None, *, restore: bool, session
+    ) -> None:
+        """Cập nhật nguyên tử tồn kho tổng và đúng một biến thể."""
+        query = {"_id": product_id}
+        quantity = item.quantity if restore else -item.quantity
+        changes = {"stock": quantity, "inventory_version": 1}
+        if not restore:
+            query.update({
+                "stock": {"$gte": item.quantity},
+                "is_active": {"$ne": False},
+                "is_deleted": {"$ne": True},
+                "is_hidden": {"$ne": True},
+            })
+        if variant is not None:
+            element = OrderService._variant_filter(variant)
+            if not restore:
+                element["stock"] = {"$gte": item.quantity}
+            query["variants"] = {"$elemMatch": element}
+            changes["variants.$.stock"] = quantity
+
+        result = await Product.get_pymongo_collection().update_one(query, {"$inc": changes}, session=session)
+        if result.matched_count != 1:
+            message = (
+                f"Không tìm được tồn kho cần hoàn cho '{item.product_name}'."
+                if restore else f"Sản phẩm hoặc phân loại của '{item.product_name}' không còn đủ tồn kho."
+            )
+            raise HTTPException(status_code=409, detail=message)
 
     @staticmethod
     async def _post_order_creation_actions(order: Order) -> None:
-        """Hủy bộ đệm thống kê, phát thông báo và ghi nhận tương tác mua hàng cho MLOps NCF"""
+        """Hủy bộ đệm thống kê, phát thông báo sau khi đơn được lưu"""
         try:
             await admin_service.invalidate_dashboard_cache()
         except Exception:
@@ -209,72 +250,82 @@ class OrderService:
         except Exception as e:
             logger.warning(f"[OrderService] Notification trigger error: {e}")
 
-        # Bổ sung ghi nhận tương tác Purchase cho MLOps NCF Re-train
-        if order.user_id and order.items:
-            try:
-                from app.models.interaction import Interaction
-                user_id_str = str(order.user_id)
-                now_utc = datetime.utcnow()
-                interactions_to_create = []
-                seen_product_ids = set()
-
-                for item in order.items:
-                    pid = str(item.product_id)
-                    if pid and pid not in seen_product_ids:
-                        seen_product_ids.add(pid)
-                        interactions_to_create.append(
-                            Interaction(
-                                user_id=user_id_str,
-                                product_id=pid,
-                                interaction_type="purchase",
-                                rating=5.0,
-                                timestamp=now_utc
-                            )
-                        )
-
-                if interactions_to_create:
-                    await Interaction.insert_many(interactions_to_create)
-                    logger.info(
-                        f"[MLOps] Đã tự động ghi nhận {len(interactions_to_create)} tương tác 'purchase' (rating=5.0) cho User '{user_id_str}' từ Đơn hàng {order.id}"
-                    )
-            except Exception as ml_err:
-                logger.warning(f"[OrderService] Lỗi ghi nhận tương tác purchase MLOps: {ml_err}")
-
     @staticmethod
-    async def create_order(order_data: OrderCreate, user_id: Optional[str] = None) -> Order:
-        """Tạo đơn hàng mới (Hỗ trợ MongoDB Transaction với fallback an toàn)"""
-        client = get_client()
+    async def create_order(
+        order_data: OrderCreate, user_id: Optional[str] = None, guest_access_hash: str | None = None,
+        checkout_key: str | None = None,
+    ) -> Order:
+        """Tính tiền từ catalog và lưu đơn, tồn kho, voucher trong cùng transaction."""
+        order_id = PydanticObjectId()
+        checkout_payload_hash = None
+        if checkout_key:
+            request = order_data.model_dump(mode="json", exclude={"expected_total"})
+            serialized = json.dumps(request, sort_keys=True, separators=(",", ":"))
+            checkout_payload_hash = hashlib.sha256(serialized.encode()).hexdigest()
 
-        async def _execute_order_creation(session=None) -> Order:
-            await OrderService._validate_and_deduct_inventory(order_data.items, session=session)
-            await OrderService._validate_and_apply_voucher(order_data.voucher_code, session=session)
-            new_order = OrderService._build_order_document(order_data, user_id)
-            await new_order.insert(session=session)
-            method_lower = (new_order.payment_method or "").lower()
-            is_cod = any(term in method_lower for term in ["cod", "tiền mặt", "thu hộ"])
-            if not is_cod and not new_order.payment_reference:
-                new_order.payment_reference = f"KADY {str(new_order.id)[-6:].upper()}"
-                await new_order.save(session=session)
-            return new_order
+        async def find_replayed_order(session=None) -> Order | None:
+            if not checkout_key:
+                return None
+            previous = await Order.find_one(Order.checkout_key == checkout_key, session=session)
+            if previous and previous.checkout_payload_hash != checkout_payload_hash:
+                raise HTTPException(status_code=409, detail="Mã xác nhận đặt hàng đã được dùng cho nội dung khác.")
+            return previous
 
-        result_order: Optional[Order] = None
-        if client:
-            try:
-                async with await client.start_session() as session:
-                    async with session.start_transaction():
-                        result_order = await _execute_order_creation(session=session)
-            except HTTPException:
+        async def create(session) -> tuple[Order, bool]:
+            previous = await find_replayed_order(session)
+            if previous:
+                return previous, False
+            priced_order = await OrderService._price_order(order_data, session)
+            quote = priced_order.quote
+            voucher = priced_order.voucher
+            if order_data.expected_total is not None and order_data.expected_total != quote.total_amount:
+                raise HTTPException(status_code=409, detail={
+                    "message": "Giá đơn đã thay đổi. Vui lòng kiểm tra tổng tiền và xác nhận lại.",
+                    **quote.model_dump(),
+                })
+
+            for item, product in priced_order.items:
+                await OrderService._adjust_inventory(
+                    item, product.id, item.reserved_variant, restore=False, session=session
+                )
+            if voucher is not None:
+                await Voucher.get_pymongo_collection().update_one(
+                    {"_id": voucher.id}, {"$inc": {"used_count": 1}}, session=session
+                )
+
+            order = Order(
+                id=order_id,
+                customer_name=order_data.customer_name,
+                customer_phone=order_data.customer_phone,
+                customer_address=order_data.customer_address,
+                payment_method=order_data.payment_method,
+                payment_reference=f"KADY {str(order_id).upper()}" if order_data.payment_method != "COD" else None,
+                items=[item for item, _ in priced_order.items],
+                subtotal=quote.subtotal,
+                shipping_fee=quote.shipping_fee,
+                shipping_method=priced_order.shipping_name,
+                discount_amount=quote.discount_amount,
+                total_amount=quote.total_amount,
+                voucher_code=quote.voucher_code,
+                voucher_id=voucher.id if voucher is not None else None,
+                user_id=user_id,
+                guest_access_hash=guest_access_hash,
+                checkout_key=checkout_key,
+                checkout_payload_hash=checkout_payload_hash,
+            )
+            await order.insert(session=session)
+            return order, True
+
+        try:
+            order, created = await OrderService._with_transaction(create)
+        except DuplicateKeyError:
+            previous = await find_replayed_order()
+            if previous is None:
                 raise
-            except Exception as e:
-                logger.info(f"[OrderService] Standalone session fallback: {e}")
-                result_order = await _execute_order_creation(session=None)
-        else:
-            result_order = await _execute_order_creation(session=None)
-
-        if result_order:
-            await OrderService._post_order_creation_actions(result_order)
-
-        return result_order
+            return previous
+        if created:
+            await OrderService._post_order_creation_actions(order)
+        return order
 
     @staticmethod
     async def get_orders(skip: int = 0, limit: int = 20, search: Optional[str] = None) -> List[Order]:
@@ -400,46 +451,133 @@ class OrderService:
         return None
 
     @staticmethod
-    async def _restore_order_inventory_and_voucher(order: Order, session=None) -> None:
-        """
-        Hoàn trả tồn kho sản phẩm, biến thể SKU và lượt dùng voucher khi đơn hàng bị hủy/từ chối.
-        Bảo vệ chống số âm (stock >= 0, used_count >= 0).
-        """
-        # 1. Hoàn trả tồn kho sản phẩm & biến thể
-        if order.items:
-            for item in order.items:
-                try:
-                    product = await Product.find_one(Product.product_id == item.product_id, session=session)
-                    if not product:
-                        continue
+    async def _restore_order_inventory_and_voucher(order: Order, session) -> None:
+        """Hoàn trả tồn kho và lượt voucher trong transaction hủy đơn."""
+        for item in order.items:
+            if item.quantity <= 0:
+                raise HTTPException(status_code=409, detail="Đơn cũ có số lượng không hợp lệ, cần đối soát tồn kho.")
+            product_id = item.inventory_product_id
+            variant = item.reserved_variant
+            if product_id is None:
+                # Đơn cũ chỉ có mã sản phẩm, size và màu. Chỉ hoàn biến thể khi khớp duy nhất.
+                product = await Product.find_one(Product.product_id == item.product_id, session=session)
+                if not product:
+                    raise HTTPException(status_code=409, detail=f"Không tìm thấy sản phẩm '{item.product_name}' để hoàn kho.")
+                product_id = product.id
+                if product.variants:
+                    matches = OrderService._matching_variants(product, item)
+                    if len(matches) != 1:
+                        raise HTTPException(
+                            status_code=409,
+                            detail=f"Không xác định được biến thể của '{item.product_name}' trong đơn cũ.",
+                        )
+                    match = matches[0]
+                    variant = ReservedVariant(sku=match.sku, size=match.size, color=match.color)
+            await OrderService._adjust_inventory(item, product_id, variant, restore=True, session=session)
 
-                    product.stock = max(0, (product.stock or 0) + item.quantity)
-
-                    # Hoàn trả biến thể cụ thể nếu có
-                    variants = product.variants or []
-                    if variants:
-                        for v in variants:
-                            size_match = not v.size or not item.size or v.size.strip().lower() == item.size.strip().lower()
-                            color_match = not v.color or not item.color or v.color.strip().lower() == item.color.strip().lower()
-                            if size_match and color_match:
-                                v.stock = max(0, (v.stock or 0) + item.quantity)
-
-                    await product.save(session=session)
-                    logger.info(f"[OrderService] Restocked {item.quantity} for product {item.product_id}")
-                except Exception as ex:
-                    logger.error(f"[OrderService] Error restocking item {item.product_id}: {ex}")
-
-        # 2. Hoàn trả lượt dùng voucher nếu có sử dụng
         if order.voucher_code:
+            identity = {"_id": order.voucher_id} if order.voucher_id else {"code": order.voucher_code.strip().upper()}
+            await Voucher.get_pymongo_collection().update_one(
+                {**identity, "used_count": {"$gt": 0}}, {"$inc": {"used_count": -1}}, session=session
+            )
+
+    @staticmethod
+    async def _record_delivered_purchases(order: Order, session) -> None:
+        if not ObjectId.is_valid(order.user_id):
+            return
+        if await User.get(PydanticObjectId(order.user_id), session=session) is None:
+            return
+
+        product_ids = list(dict.fromkeys(item.product_id for item in order.items))
+        products = await Product.get_pymongo_collection().find(
+            {"product_id": {"$in": product_ids}},
+            {"_id": 0, "product_id": 1},
+            session=session,
+        ).to_list(length=None)
+        existing_ids = {product["product_id"] for product in products}
+        purchases = [
+            Interaction(
+                user_id=order.user_id,
+                product_id=product_id,
+                interaction_type="purchase",
+                rating=5.0,
+                order_id=str(order.id),
+            )
+            for product_id in product_ids
+            if product_id in existing_ids
+        ]
+        if purchases:
+            await Interaction.insert_many(purchases, session=session)
+
+    @staticmethod
+    async def _change_status(
+        order_id: PydanticObjectId,
+        status: str,
+        *,
+        rejection_reason: Optional[str] = None,
+        tracking_code: Optional[str] = None,
+        carrier: Optional[str] = None,
+        customer_id: str | None = None,
+        is_admin: bool = False,
+    ) -> tuple[Order, bool]:
+        async def change(session) -> tuple[Order, bool]:
+            order = await Order.get(order_id, session=session)
+            if order is None:
+                raise HTTPException(status_code=404, detail="Đơn hàng không tồn tại hoặc mã đơn không hợp lệ.")
+            if customer_id is not None and not is_admin and order.user_id != customer_id:
+                raise HTTPException(status_code=403, detail="Bạn không có quyền thao tác trên đơn hàng này.")
+
+            old = order.status.lower()
+            new = status.lower()
+            cancelled = old in CANCELLED_STATUSES
+            delivered = old in DELIVERED_STATUSES
+            if customer_id is not None and not cancelled and old not in PENDING_STATUSES:
+                raise HTTPException(status_code=400, detail="Chỉ có thể hủy đơn đang chờ duyệt.")
+            if cancelled:
+                if new in CANCELLED_STATUSES:
+                    return order, False
+                raise HTTPException(status_code=409, detail="Đơn đã hủy hoặc từ chối không thể mở lại.")
+            if delivered and new not in DELIVERED_STATUSES:
+                raise HTTPException(status_code=409, detail="Đơn đã giao cần được xử lý qua quy trình trả hàng.")
+
+            updates = {"status": status}
+            if rejection_reason is not None:
+                updates["rejection_reason"] = rejection_reason
+            if tracking_code is not None:
+                updates["tracking_code"] = tracking_code
+            if carrier is not None:
+                updates["carrier"] = carrier
+
+            if new in CANCELLED_STATUSES:
+                await OrderService._restore_order_inventory_and_voucher(order, session)
+            if new in DELIVERED_STATUSES and not delivered:
+                if OrderService._is_cod(order.payment_method) and order.payment_status == "unpaid":
+                    updates["payment_status"] = "paid"
+                    updates["paid_at"] = datetime.now(timezone.utc)
+                # Tín hiệu purchase phải gắn với đơn đã giao và chỉ ghi một lần.
+                await OrderService._record_delivered_purchases(order, session)
+
+            await order.set(updates, session=session)
+            return order, old != new
+
+        return await OrderService._with_transaction(change)
+
+    @staticmethod
+    def _is_cod(payment_method: str) -> bool:
+        return any(term in payment_method.lower() for term in ("cod", "tiền mặt", "thu hộ"))
+
+    @staticmethod
+    async def _notify_status_change(order: Order, changed: bool) -> None:
+        try:
+            await admin_service.invalidate_dashboard_cache()
+        except Exception as exc:
+            logger.warning("[OrderService] Dashboard cache invalidation failed: %s", exc)
+        if changed:
             try:
-                code_upper = order.voucher_code.strip().upper()
-                voucher = await Voucher.find_one(Voucher.code == code_upper, session=session)
-                if voucher and voucher.used_count is not None:
-                    voucher.used_count = max(0, voucher.used_count - 1)
-                    await voucher.save(session=session)
-                    logger.info(f"[OrderService] Restored voucher {code_upper} used_count to {voucher.used_count}")
-            except Exception as ex:
-                logger.error(f"[OrderService] Error restoring voucher usage: {ex}")
+                from app.services.notification_service import notification_service
+                await notification_service.notify_order_status_change(order, order.status, tracking_code=order.tracking_code)
+            except Exception as exc:
+                logger.warning("[OrderService] Notification status change failed: %s", exc)
 
     @staticmethod
     async def update_order_status(
@@ -449,46 +587,14 @@ class OrderService:
         tracking_code: Optional[str] = None,
         carrier: Optional[str] = None
     ) -> Optional[Order]:
-        """Cập nhật trạng thái đơn hàng kèm tự động hoàn kho khi hủy và cập nhật thanh toán khi giao"""
+        """Cập nhật trạng thái đơn và hoàn kho sau khi hủy trong cùng transaction."""
         order = await OrderService.get_order_by_id(str(order_id))
         if not order:
             return None
-
-        old_status = (order.status or "").lower()
-        is_transition_to_cancelled = (old_status not in CANCELLED_STATUSES) and (status.lower() in CANCELLED_STATUSES)
-
-        order.status = status
-        if rejection_reason is not None:
-            order.rejection_reason = rejection_reason
-        if tracking_code is not None:
-            order.tracking_code = tracking_code
-        if carrier is not None:
-            order.carrier = carrier
-
-        # Tự động chuyển sang 'paid' khi đơn giao thành công
-        if status.lower() in ["delivered", "đã giao", "hoàn thành"]:
-            order.payment_status = "paid"
-            if not order.paid_at:
-                order.paid_at = datetime.utcnow()
-
-        await order.save()
-
-        # Hoàn trả tồn kho và lượt dùng voucher khi đơn hàng bị hủy hoặc từ chối
-        if is_transition_to_cancelled:
-            await OrderService._restore_order_inventory_and_voucher(order)
-
-        try:
-            await admin_service.invalidate_dashboard_cache()
-        except Exception:
-            pass
-
-        # Trigger customer notification on status update
-        try:
-            from app.services.notification_service import notification_service
-            await notification_service.notify_order_status_change(order, status, tracking_code=tracking_code)
-        except Exception as e:
-            logger.warning(f"[OrderService] Notification status change error: {e}")
-
+        order, changed = await OrderService._change_status(
+            order.id, status, rejection_reason=rejection_reason, tracking_code=tracking_code, carrier=carrier
+        )
+        await OrderService._notify_status_change(order, changed)
         return order
 
     @staticmethod
@@ -498,88 +604,53 @@ class OrderService:
         transaction_id: Optional[str] = None,
         payment_note: Optional[str] = None,
     ) -> Optional[Order]:
-        """Cập nhật trạng thái đối soát thanh toán đơn hàng (unpaid, paid, refunded)"""
-        order = await OrderService.get_order_by_id(str(order_id))
-        if not order:
+        """Cập nhật đối soát thanh toán mà không ghi đè thay đổi trạng thái đồng thời."""
+        existing = await OrderService.get_order_by_id(str(order_id))
+        if not existing:
             return None
 
-        if payment_status == "paid":
-            st = (order.status or "").lower()
-            if st in ["cancelled", "rejected", "đã hủy", "từ chối"]:
-                raise HTTPException(
-                    status_code=400,
-                    detail="Không thể thu tiền đơn hàng đã bị từ chối hoặc hủy."
-                )
+        async def reconcile(session) -> Order:
+            order = await Order.get(existing.id, session=session)
+            if order is None:
+                raise HTTPException(status_code=404, detail="Đơn hàng không tồn tại.")
+            status = order.status.lower()
+            if payment_status == "paid":
+                if status in CANCELLED_STATUSES:
+                    raise HTTPException(status_code=400, detail="Không thể thu tiền đơn đã hủy.")
+                if OrderService._is_cod(order.payment_method) and status not in (
+                    DELIVERED_STATUSES | {"shipping", "đang giao"}
+                ):
+                    raise HTTPException(status_code=400, detail="Chỉ đối soát COD khi đang giao hoặc đã giao.")
+            if payment_status == "refunded" and order.payment_status not in {"paid", "refunded"}:
+                raise HTTPException(status_code=409, detail="Chỉ hoàn tiền cho đơn đã thu tiền.")
 
-            method = (order.payment_method or "").lower()
-            is_cod = any(term in method for term in ["cod", "tiền mặt", "thu hộ"])
-            if is_cod and st in ["pending", "confirmed", "chờ duyệt", "chờ xác nhận", "đã xác nhận"]:
-                raise HTTPException(
-                    status_code=400,
-                    detail="Đơn hàng Thu hộ (COD) chỉ có thể đối soát thu tiền khi đơn đang giao hoặc đã giao hàng thành công."
-                )
-
-        order.payment_status = payment_status
-        if payment_status == "paid":
-            order.paid_at = datetime.utcnow()
-            if transaction_id is not None:
-                order.transaction_id = transaction_id.strip() or None
+            updates = {"payment_status": payment_status}
+            if payment_status == "paid":
+                updates["paid_at"] = order.paid_at or datetime.now(timezone.utc)
+                if transaction_id is not None:
+                    updates["transaction_id"] = transaction_id.strip() or None
+            elif payment_status == "unpaid":
+                updates.update({"paid_at": None, "transaction_id": None, "payment_note": None})
             if payment_note is not None:
-                order.payment_note = payment_note.strip() or None
-        elif payment_status == "unpaid":
-            order.paid_at = None
-            order.transaction_id = None
-            order.payment_note = (payment_note.strip() or None) if payment_note is not None else None
+                updates["payment_note"] = payment_note.strip() or None
+            await order.set(updates, session=session)
+            return order
 
-        await order.save()
-        try:
-            await admin_service.invalidate_dashboard_cache()
-        except Exception:
-            pass
+        order = await OrderService._with_transaction(reconcile)
+        await OrderService._notify_status_change(order, False)
         return order
 
     @staticmethod
     async def cancel_order(order_id: Any, user_id: str, is_admin: bool = False) -> Order:
-        """Hủy đơn hàng an toàn bởi khách hàng hoặc quản trị viên"""
+        """Hủy đơn đang chờ duyệt và hoàn kho đúng một lần."""
         order = await OrderService.get_order_by_id(str(order_id))
         if not order:
-            raise HTTPException(status_code=404, detail="Đơn hàng không tồn tại hoặc mã đơn không hợp lệ")
-
-        if order.user_id and order.user_id != user_id and not is_admin:
-            raise HTTPException(status_code=403, detail="Bạn không có quyền thao tác trên đơn hàng này")
-
-        old_status = (order.status or "").lower()
-        if old_status not in ["pending", "chờ duyệt", "chờ xác nhận"]:
-            raise HTTPException(status_code=400, detail="Chỉ có thể hủy đơn hàng khi đang ở trạng thái Chờ duyệt")
-
-        order.status = "cancelled"
-        order.rejection_reason = "Khách hàng yêu cầu hủy đơn"
-        await order.save()
-
-        # Hoàn trả tồn kho biến thể SKU và voucher an toàn
-        await OrderService._restore_order_inventory_and_voucher(order)
-
-        # Tạo thông báo xác nhận hủy đơn
-        try:
-            from app.services.notification_service import notification_service
-            ord_code = str(order.id)[-8:].upper()
-            price_formatted = notification_service.format_currency(order.total_amount)
-            target_uid = order.user_id or user_id
-            await notification_service.send_notification(
-                user_id=target_uid,
-                title=f"Đơn hàng #{ord_code} đã được hủy",
-                message=f"Đơn hàng #{ord_code} trị giá {price_formatted} của bạn đã được hủy thành công. Số lượng sản phẩm đã được hoàn trả lại hệ thống.",
-                notification_type="order",
-                link="/tai-khoan/orders"
-            )
-        except Exception as e:
-            logger.warning(f"[OrderService] Error sending cancellation notification: {e}")
-
-        try:
-            await admin_service.invalidate_dashboard_cache()
-        except Exception:
-            pass
-
+            raise HTTPException(status_code=404, detail="Đơn hàng không tồn tại hoặc mã đơn không hợp lệ.")
+        order, changed = await OrderService._change_status(
+            order.id, "cancelled", rejection_reason="Khách hàng yêu cầu hủy đơn",
+            customer_id=user_id, is_admin=is_admin,
+        )
+        await OrderService._notify_status_change(order, changed)
         return order
 
 

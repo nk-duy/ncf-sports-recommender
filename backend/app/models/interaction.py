@@ -8,6 +8,7 @@ class Interaction(Document):
     product_id: Indexed(str)
     interaction_type: str = Field(..., description="Loại tương tác (view, click, add_to_cart, purchase)")
     rating: Optional[float] = None # Dành cho trường hợp rating
+    order_id: Optional[str] = None
     timestamp: datetime = Field(default_factory=datetime.utcnow)
 
     class Settings:

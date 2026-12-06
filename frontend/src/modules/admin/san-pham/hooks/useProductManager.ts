@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { notifications } from '@mantine/notifications';
 import { getAuthHeaders } from '@/shared/lib/authHeader';
 import { resolveApiBaseUrl } from '@/shared/lib/apiUrl';
@@ -64,6 +64,7 @@ export function useProductManager() {
   // Modals state
   const [isModalOpen, setIsModalOpen] = useState<boolean>(false);
   const [editingProduct, setEditingProduct] = useState<AdminProductItem | null>(null);
+  const editRequest = useRef<AbortController | null>(null);
   const [viewingProduct, setViewingProduct] = useState<AdminProductItem | null>(null);
   const [historyProduct, setHistoryProduct] = useState<AdminProductItem | null>(null);
   const [isDiscountModalOpen, setIsDiscountModalOpen] = useState<boolean>(false);
@@ -439,20 +440,39 @@ export function useProductManager() {
   }, []);
 
   const handleCreateProduct = useCallback(() => {
+    editRequest.current?.abort();
     setEditingProduct(null);
     setIsModalOpen(true);
   }, []);
 
-  const handleEditProduct = useCallback((product: AdminProductItem) => {
-    setEditingProduct(product);
-    setIsModalOpen(true);
-  }, []);
+  const handleEditProduct = useCallback(async (product: AdminProductItem) => {
+    editRequest.current?.abort();
+    const controller = new AbortController();
+    editRequest.current = controller;
+    try {
+      const response = await fetch(`${apiUrl}/products/${encodeURIComponent(product.product_id)}`, {
+        headers: getAuthHeaders(),
+        cache: 'no-store',
+        signal: controller.signal,
+      });
+      if (!response.ok) throw new Error('Không tải được thông tin sản phẩm hiện tại.');
+      const latest: AdminProductItem = await response.json();
+      if (controller.signal.aborted) return;
+      setEditingProduct({ ...product, ...latest });
+      setIsModalOpen(true);
+    } catch {
+      if (!controller.signal.aborted) {
+        notifications.show({ title: 'Lỗi', message: 'Không tải được thông tin sản phẩm hiện tại.', color: 'red' });
+      }
+    }
+  }, [apiUrl]);
+
+  useEffect(() => () => editRequest.current?.abort(), []);
 
   const handleEditFromDetail = useCallback((product: AdminProductItem) => {
     setViewingProduct(null);
-    setEditingProduct(product);
-    setIsModalOpen(true);
-  }, []);
+    void handleEditProduct(product);
+  }, [handleEditProduct]);
 
   const handleFormSuccess = useCallback(
     (savedProduct?: AdminProductItem) => {

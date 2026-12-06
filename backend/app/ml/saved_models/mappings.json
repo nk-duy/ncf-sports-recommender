@@ -229,7 +229,8 @@
     "6aee8c748cd41713d661eb39": 226,
     "6aee8c748cd41713d661eb3a": 227,
     "6aee8c748cd41713d661eb3b": 228,
-    "6aee8c748cd41713d661eb3c": 229
+    "6aee8c748cd41713d661eb3c": 229,
+    "6b0a44b9aa7baa07e5a763f6": 230
   },
   "item_to_index": {
     "0000012300": 0,
@@ -864,7 +865,8 @@
     "B00M8PXB5Q": 629,
     "B00MKX2H38": 630,
     "B00MNN2Q3Q": 631,
-    "B00MV06GOQ": 632
+    "B00MV06GOQ": 632,
+    "KADY-818445": 633
   },
   "index_to_item": {
     "0": "0000012300",
@@ -1499,7 +1501,8 @@
     "629": "B00M8PXB5Q",
     "630": "B00MKX2H38",
     "631": "B00MNN2Q3Q",
-    "632": "B00MV06GOQ"
+    "632": "B00MV06GOQ",
+    "633": "KADY-818445"
   },
   "index_to_user": {
     "0": "6aba378b3ca2db54e65f4bf9",
@@ -1731,28 +1734,29 @@
     "226": "6aee8c748cd41713d661eb39",
     "227": "6aee8c748cd41713d661eb3a",
     "228": "6aee8c748cd41713d661eb3b",
-    "229": "6aee8c748cd41713d661eb3c"
+    "229": "6aee8c748cd41713d661eb3c",
+    "230": "6b0a44b9aa7baa07e5a763f6"
   },
-  "num_users": 230,
-  "num_items": 633,
+  "num_users": 231,
+  "num_items": 634,
   "metrics": {
-    "final_bce_loss": 0.206,
-    "loss": 0.206,
-    "hr_at_8": 74.88,
-    "hit_rate_at_8": 74.88,
-    "ndcg_at_8": 0.3805,
-    "hr_at_10": 87.19,
-    "hit_rate_at_10": 87.19,
-    "ndcg_at_10": 0.4169,
-    "pure_ncf_hr_at_8": 49.26,
-    "pure_ncf_ndcg_at_8": 0.251,
-    "pure_ncf_hr_at_10": 57.64,
-    "pure_ncf_ndcg_at_10": 0.2759,
-    "inference_latency_ms": 0.75,
-    "total_users": 230,
-    "total_items": 633,
+    "final_bce_loss": 0.273,
+    "loss": 0.273,
+    "hr_at_8": 50.74,
+    "hit_rate_at_8": 50.74,
+    "ndcg_at_8": 0.2635,
+    "hr_at_10": 58.13,
+    "hit_rate_at_10": 58.13,
+    "ndcg_at_10": 0.2853,
+    "pure_ncf_hr_at_8": 36.95,
+    "pure_ncf_ndcg_at_8": 0.1878,
+    "pure_ncf_hr_at_10": 45.32,
+    "pure_ncf_ndcg_at_10": 0.2127,
+    "inference_latency_ms": 0.85,
+    "total_users": 231,
+    "total_items": 634,
     "total_test_instances": 203,
     "negative_sampling_ratio": "1:4",
-    "evaluation_protocol": "Vectorized Leave-One-Out with 99 Negatives (Hybrid NCF)"
+    "evaluation_protocol": "Chronological Leave-One-Out with 99 Negatives (Train Context Only, Ties by Product ID)"
   }
 }

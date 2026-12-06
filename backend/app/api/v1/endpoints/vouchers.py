@@ -1,8 +1,10 @@
 from beanie import PydanticObjectId
 from bson import ObjectId
 from fastapi import APIRouter, Depends, HTTPException
+from pymongo.errors import DuplicateKeyError
 
 from app.api.deps import get_current_admin_user
+from app.models.order import Order
 from app.models.user import User
 from app.models.voucher import Voucher
 from app.schemas.voucher import VoucherCreate, VoucherUpdate
@@ -24,6 +26,8 @@ async def create_voucher(
 ):
     """Tạo voucher mới (Dành cho Quản trị viên)"""
     code_clean = voucher_in.code.strip().upper()
+    if not code_clean:
+        raise HTTPException(status_code=400, detail="Mã voucher không được để trống.")
     existing_voucher = await Voucher.find_one(Voucher.code == code_clean)
     if existing_voucher:
         raise HTTPException(status_code=400, detail="Mã voucher này đã tồn tại.")
@@ -39,7 +43,10 @@ async def create_voucher(
         valid_until=voucher_in.valid_until,
         is_active=voucher_in.is_active,
     )
-    await voucher.insert()
+    try:
+        await voucher.insert()
+    except DuplicateKeyError as exc:
+        raise HTTPException(status_code=400, detail="Mã voucher này đã tồn tại.") from exc
     return voucher
 
 
@@ -72,16 +79,23 @@ async def update_voucher(
         raise HTTPException(status_code=404, detail="Không tìm thấy voucher.")
 
     update_data = voucher_in.dict(exclude_unset=True)
-    if "code" in update_data and update_data["code"]:
-        update_data["code"] = update_data["code"].strip().upper()
+    if "code" in update_data:
+        update_data["code"] = (update_data["code"] or "").strip().upper()
+        if not update_data["code"]:
+            raise HTTPException(status_code=400, detail="Mã voucher không được để trống.")
+        if update_data["code"] != voucher.code and await Order.find_one(
+            {"voucher_code": voucher.code, "voucher_id": None}
+        ):
+            raise HTTPException(status_code=409, detail="Mã voucher còn được tham chiếu bởi đơn hàng cũ.")
         existing = await Voucher.find_one(Voucher.code == update_data["code"])
         if existing and existing.id != voucher.id:
             raise HTTPException(status_code=400, detail="Mã voucher đã tồn tại.")
 
-    for key, value in update_data.items():
-        setattr(voucher, key, value)
-
-    await voucher.save()
+    try:
+        if update_data:
+            await voucher.set(update_data)
+    except DuplicateKeyError as exc:
+        raise HTTPException(status_code=400, detail="Mã voucher đã tồn tại.") from exc
     return voucher
 
 
@@ -98,6 +112,11 @@ async def delete_voucher(
     voucher = await Voucher.get(PydanticObjectId(clean_id))
     if not voucher:
         raise HTTPException(status_code=404, detail="Không tìm thấy voucher.")
+    if await Order.find_one({"$or": [
+        {"voucher_id": voucher.id},
+        {"voucher_code": voucher.code, "voucher_id": None},
+    ]}):
+        raise HTTPException(status_code=409, detail="Voucher đã được dùng trong đơn hàng. Hãy dừng kích hoạt.")
     await voucher.delete()
     return {"message": "Đã xóa voucher thành công."}
 

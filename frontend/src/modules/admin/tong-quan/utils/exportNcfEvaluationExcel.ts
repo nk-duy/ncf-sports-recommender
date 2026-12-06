@@ -833,10 +833,10 @@ export function buildNcfEvaluationXlsxBytes(metricsData: EvaluationMetricsData):
  * - Doi_sanh_mo_hinh
  */
 export function exportNcfEvaluationExcel(metricsData: EvaluationMetricsData | null): void {
-  if (!metricsData) {
+  if (!metricsData?.evaluation_metrics?.evaluation_protocol || !metricsData.epoch_history?.length) {
     notifications.show({
       title: 'Chưa có dữ liệu thực nghiệm NCF',
-      message: 'Không tìm thấy dữ liệu từ /api/v1/admin/evaluation-metrics để xuất báo cáo.',
+      message: 'Hãy chạy lại huấn luyện NCF để có kết quả theo quy trình đánh giá hiện tại.',
       color: 'orange',
     });
     return;

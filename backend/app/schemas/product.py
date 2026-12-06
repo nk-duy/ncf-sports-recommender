@@ -17,7 +17,7 @@ def _serialize_vn_datetime(dt: Optional[datetime]) -> Optional[str]:
 class ProductVariant(BaseModel):
     color: Optional[str] = ""
     size: Optional[str] = ""
-    stock: int = 0
+    stock: int = Field(default=0, ge=0)
     sku: Optional[str] = ""
     price: Optional[float] = None
 
@@ -88,6 +88,7 @@ class ProductCreate(ProductBase):
 
 
 class ProductUpdate(BaseModel):
+    expected_inventory_version: int | None = Field(default=None, ge=0)
     name: Optional[str] = None
     price: Optional[float] = None
     import_price: Optional[float] = Field(default=None, ge=0)
@@ -123,6 +124,7 @@ class ProductResponse(ProductBase):
 
     has_orders: Optional[bool] = None
     order_count: Optional[int] = None
+    inventory_version: int = 0
 
     @field_serializer("created_at", "updated_at")
     def serialize_timestamps(self, value: Optional[datetime]) -> Optional[str]:

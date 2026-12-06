@@ -1,7 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { AlertCircle, Check, Clock, Copy, QrCode, X } from 'lucide-react';
+import { useState } from 'react';
+import { AlertCircle, Check, Copy, QrCode, X } from 'lucide-react';
 import { notifications } from '@mantine/notifications';
 import { formatVND } from '@/shared/lib/cart';
 
@@ -24,26 +24,12 @@ export default function QRPaymentModal({
   onConfirm,
 }: QRPaymentModalProps) {
   const [copiedField, setCopiedField] = useState<string | null>(null);
-  const [timeLeft, setTimeLeft] = useState(900); // 15 phút
 
   const bankInfo = {
     bankName: 'MB Bank (Ngân hàng TMCP Quân Đội)',
     accountNumber: '0394857291',
     accountHolder: 'CONG TY CP KADY SPORT VIET NAM',
     transferContent,
-  };
-
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setTimeLeft((prev) => (prev > 0 ? prev - 1 : 0));
-    }, 1000);
-    return () => clearInterval(timer);
-  }, []);
-
-  const formatTimer = (sec: number) => {
-    const m = Math.floor(sec / 60);
-    const s = sec % 60;
-    return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
   };
 
   const copyToClipboard = (text: string, field: string) => {
@@ -77,7 +63,7 @@ export default function QRPaymentModal({
               <h3 className="font-bold text-base">
                 {paymentMethod === 'MOMO' ? 'Thanh toán qua Ví MoMo' : 'Quét mã VietQR Chuyển khoản'}
               </h3>
-              <p className="text-xs text-blue-100">Xác nhận tự động 24/7 trong 30 giây</p>
+              <p className="text-xs text-blue-100">Đơn hàng chờ đối soát thanh toán</p>
             </div>
           </div>
           <button
@@ -95,10 +81,6 @@ export default function QRPaymentModal({
             <div>
               <span className="text-xs text-gray-500 font-medium block">Số tiền cần thanh toán:</span>
               <span className="text-2xl font-black text-blue-600 tracking-tight">{formatVND(finalTotal)}</span>
-            </div>
-            <div className="flex items-center gap-1.5 bg-white px-3 py-1.5 rounded-xl border border-blue-100 shadow-xs">
-              <Clock size={15} className="text-amber-500 animate-spin" />
-              <span className="text-xs font-mono font-bold text-gray-700">{formatTimer(timeLeft)}</span>
             </div>
           </div>
 
@@ -167,8 +149,7 @@ export default function QRPaymentModal({
           <div className="flex items-start gap-2 text-[11px] text-amber-700 bg-amber-50 p-3 rounded-xl border border-amber-200">
             <AlertCircle size={15} className="shrink-0 text-amber-600 mt-0.5" />
             <span>
-              Vui lòng giữ nguyên <strong>Nội dung chuyển khoản</strong> để hệ thống tự động ghi nhận và xác thực đơn
-              hàng nhanh nhất.
+              Vui lòng giữ nguyên <strong>nội dung chuyển khoản</strong> để cửa hàng đối soát đúng đơn hàng.
             </span>
           </div>
         </div>
@@ -180,7 +161,7 @@ export default function QRPaymentModal({
             onClick={onCancel}
             className="flex-1 py-3 bg-white hover:bg-gray-100 text-gray-700 font-bold rounded-xl border border-gray-200 transition text-sm cursor-pointer"
           >
-            Hủy bỏ
+            Thanh toán sau
           </button>
           <button
             type="button"

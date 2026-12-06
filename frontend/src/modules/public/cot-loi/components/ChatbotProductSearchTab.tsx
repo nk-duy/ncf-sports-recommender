@@ -22,6 +22,7 @@ interface ApiProductItem {
   stock?: number;
   sizes?: string[];
   colors?: string[];
+  variants?: QuickAddProduct['variants'];
 }
 
 const QUICK_SPORT_FILTERS = [
@@ -95,7 +96,8 @@ export default function ChatbotProductSearchTab({
       image_url: item.image_url,
       sizes: item.sizes || [],
       colors: item.colors || [],
-      stock: item.stock ?? 20,
+      stock: item.stock ?? 0,
+      variants: item.variants,
       sport_type: item.sport_type || undefined,
       product_type: item.product_type || undefined,
     });

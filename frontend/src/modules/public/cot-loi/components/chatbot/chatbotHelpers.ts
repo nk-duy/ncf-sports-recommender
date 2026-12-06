@@ -116,8 +116,8 @@ export function buildQuickAddProductFromChat(
   return {
     product_id: prod.product_id,
     name: prod.name,
-    price: prod.price,
-    original_price: prod.discount_percent > 0 ? prod.price : undefined,
+    price: prod.catalog_price ?? prod.price,
+    original_price: prod.discount_percent > 0 ? (prod.catalog_price ?? prod.price) : undefined,
     discount_percent: prod.discount_percent,
     image_url: prod.image_url,
     sizes: prod.sizes,
@@ -125,7 +125,9 @@ export function buildQuickAddProductFromChat(
     stock: prod.stock,
     sport_type: prod.sport_type || undefined,
     product_type: prod.product_type || undefined,
-    preferred_size: preferredSize,
+    variants: prod.variants,
+    preferred_size: prod.preferred_size || preferredSize,
+    preferred_color: prod.preferred_color ?? undefined,
   };
 }
 

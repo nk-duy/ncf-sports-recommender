@@ -31,7 +31,7 @@ export default function ChatbotMessageItem({
   onCloseChat,
   onQuickAdd,
 }: ChatbotMessageItemProps) {
-  const { language, t } = useLanguage();
+  const { t } = useLanguage();
 
   if (turn.role === 'user') {
     return (
@@ -164,17 +164,12 @@ export default function ChatbotMessageItem({
                 </Link>
 
                 <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-1.5 mb-0.5">
-                    <span className="text-[9.5px] font-bold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
-                      {language === 'vi'
-                        ? `${t('chatbot.card.match')} ${prod.match_percent}%`
-                        : `${prod.match_percent}% ${t('chatbot.card.match')}`}
-                    </span>
-                    <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-amber-600">
+                  {prod.rating != null && (
+                    <span className="mb-0.5 inline-flex items-center gap-0.5 text-[10px] font-semibold text-amber-600">
                       <Star size={10} className="fill-amber-400 text-amber-400" />
                       {prod.rating}
                     </span>
-                  </div>
+                  )}
 
                   <Link
                     href={`/san-pham/${prod.product_id}`}
@@ -184,6 +179,11 @@ export default function ChatbotMessageItem({
                   >
                     {prod.name}
                   </Link>
+                  {(prod.preferred_size || prod.preferred_color) && (
+                    <p className="mt-0.5 text-[10px] text-slate-500">
+                      {[prod.preferred_size, prod.preferred_color].filter(Boolean).join(' · ')}
+                    </p>
+                  )}
 
                   <div className="flex items-center justify-between gap-1 mt-1">
                     <div className="flex items-baseline gap-1.5 min-w-0">

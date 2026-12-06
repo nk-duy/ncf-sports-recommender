@@ -5,11 +5,13 @@ import Link from 'next/link';
 import { X, ShoppingBag, Check, ArrowRight } from 'lucide-react';
 import { notifications } from '@mantine/notifications';
 import { useCartStore } from '@/shared/store/cartStore';
-import { getMatchingVariantStock } from '@/shared/lib/cart';
 import {
+  NO_COLOR,
   SPORTS_FALLBACK_IMAGE,
+  STANDARD_SIZE,
   computeAvailableColors,
   computeAvailableSizes,
+  findSelectedVariant,
   resolvePreferredSize,
 } from './quick-add/quickAddHelpers';
 import QuickAddVariantSelector from './quick-add/QuickAddVariantSelector';
@@ -28,7 +30,8 @@ export interface QuickAddProduct {
   product_type?: string;
   sport_type?: string;
   preferred_size?: string;
-  variants?: Array<{ size?: string; color?: string; stock?: number; sku?: string }>;
+  preferred_color?: string;
+  variants?: Array<{ size?: string | null; color?: string | null; stock?: number; sku?: string | null; price?: number | null }>;
 }
 
 interface QuickAddToCartModalProps {
@@ -45,6 +48,7 @@ function QuickAddModalDialog({
   onClose: () => void;
 }) {
   const addItem = useCartStore((s) => s.addItem);
+  const cartItems = useCartStore((s) => s.items);
 
   const availableSizes = useMemo(() => computeAvailableSizes(product), [product]);
   const availableColors = useMemo(() => computeAvailableColors(product), [product]);
@@ -53,12 +57,28 @@ function QuickAddModalDialog({
     resolvePreferredSize(availableSizes, product.preferred_size)
   );
   const [selectedColor, setSelectedColor] = useState<string>(() =>
-    availableColors.length === 1 ? availableColors[0] : ''
+    availableColors.find((color) => color === (product.preferred_color || NO_COLOR)) ||
+    (availableColors.length === 1 ? availableColors[0] : '')
   );
   const [quantity, setQuantity] = useState<number>(1);
 
   const discount = product.discount_percent || 0;
-  const salePrice = discount > 0 ? product.price * (1 - discount / 100) : product.price;
+  const finalSize = selectedSize || STANDARD_SIZE;
+  const finalColor = selectedColor === NO_COLOR ? '' : selectedColor;
+  const variant = findSelectedVariant(product, finalSize, finalColor);
+  const totalStock = product.stock ?? 100;
+  const variantStock = product.variants?.length ? Math.min(totalStock, variant?.stock ?? 0) : totalStock;
+  const stockKey = (value?: string) => (value ?? '').trim().toLowerCase();
+  const sameProduct = cartItems.filter((item) => item.product_id === product.product_id);
+  const cartQuantity = sameProduct.reduce((sum, item) => sum + item.quantity, 0);
+  const sameVariantQuantity = sameProduct.find((item) =>
+    stockKey(item.size) === stockKey(finalSize) && stockKey(item.color) === stockKey(finalColor)
+  )?.quantity ?? 0;
+  const availableStock = Math.max(0, Math.min(variantStock - sameVariantQuantity, totalStock - cartQuantity));
+  const readyToCheckStock = (availableSizes.length < 2 || Boolean(selectedSize)) &&
+    (availableColors.length < 2 || Boolean(selectedColor));
+  const basePrice = variant?.price ?? product.price;
+  const salePrice = Math.round(basePrice * (100 - discount) / 100);
   const totalPrice = salePrice * quantity;
 
   const handleConfirmAdd = () => {
@@ -82,27 +102,22 @@ function QuickAddModalDialog({
       return;
     }
 
-    const finalSize = selectedSize || (availableSizes.length === 1 ? availableSizes[0] : 'Tiêu chuẩn');
-    const finalColor = selectedColor || (availableColors.length === 1 ? availableColors[0] : '');
-
-    const variantStock = getMatchingVariantStock(
-      product.variants,
-      finalSize,
-      finalColor,
-      product.stock || 100
-    );
+    if (quantity > availableStock) {
+      notifications.show({ title: 'Phân loại không đủ hàng', message: 'Vui lòng đổi size, màu hoặc số lượng.', color: 'red' });
+      return;
+    }
 
     addItem({
       product_id: product.product_id,
       name: product.name,
       price: salePrice,
-      original_price: discount > 0 ? product.price : undefined,
+      original_price: discount > 0 ? basePrice : undefined,
       image_url: product.image_url,
       quantity,
       size: finalSize,
       color: finalColor,
       stock: variantStock,
-      total_stock: product.stock || 100,
+      total_stock: totalStock,
     });
 
     notifications.show({
@@ -160,7 +175,7 @@ function QuickAddModalDialog({
               </span>
               {discount > 0 && (
                 <span className="text-xs text-slate-400 line-through">
-                  {product.price.toLocaleString('vi-VN')}đ
+                  {basePrice.toLocaleString('vi-VN')}đ
                 </span>
               )}
             </div>
@@ -170,17 +185,22 @@ function QuickAddModalDialog({
         <QuickAddVariantSelector
           availableColors={availableColors}
           selectedColor={selectedColor}
-          onSelectColor={setSelectedColor}
+          onSelectColor={(color) => { setSelectedColor(color); setQuantity(1); }}
           availableSizes={availableSizes}
           selectedSize={selectedSize}
-          onSelectSize={setSelectedSize}
+          onSelectSize={(size) => { setSelectedSize(size); setQuantity(1); }}
           quantity={quantity}
           onDecreaseQty={() => setQuantity((q) => Math.max(1, q - 1))}
-          onIncreaseQty={() => setQuantity((q) => q + 1)}
+          onIncreaseQty={() => setQuantity((q) => q < availableStock ? q + 1 : q)}
         />
 
         {/* Modal Footer */}
         <div className="border-t border-slate-100 pt-4 space-y-3">
+          {readyToCheckStock && availableStock === 0 && (
+            <p role="status" className="text-xs font-semibold text-red-600">
+              {variantStock > 0 ? 'Giỏ hàng đã đạt số lượng còn lại.' : 'Phân loại này hiện không còn hàng.'}
+            </p>
+          )}
           <div className="flex items-center justify-between text-xs">
             <span className="text-slate-500">Tổng tiền tạm tính:</span>
             <span className="text-lg font-black text-slate-900">
@@ -222,7 +242,7 @@ export default function QuickAddToCartModal({
 
   return (
     <QuickAddModalDialog
-      key={`${product.product_id}-${product.preferred_size || ''}`}
+      key={`${product.product_id}-${product.preferred_size || ''}-${product.preferred_color || ''}`}
       product={product}
       onClose={onClose}
     />

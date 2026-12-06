@@ -42,6 +42,13 @@ export interface ReviewingItem {
   orderId?: string;
 }
 
+export function markOrderProductReviewed(order: OrderData, productId: string): OrderData {
+  const items = order.items.map((item) =>
+    item.product_id === productId ? { ...item, is_reviewed: true } : item,
+  );
+  return { ...order, items, is_reviewed: items.length > 0 && items.every((item) => item.is_reviewed === true) };
+}
+
 export const ORDER_TABS = [
   { label: "Tất cả", value: "all" },
   { label: "Chờ duyệt", value: "pending" },
