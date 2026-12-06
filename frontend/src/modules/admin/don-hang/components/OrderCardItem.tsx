@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { Truck, Copy, AlertTriangle, CheckCircle2, Clock } from 'lucide-react';
+import { Truck, Copy, AlertTriangle, CheckCircle2, Clock, Landmark } from 'lucide-react';
 import type { OrderItem } from '../types';
 import OrderCardItemFooter from './OrderCardItemFooter';
 
@@ -16,7 +16,7 @@ interface OrderCardItemProps {
   setSelectedOrder: (order: OrderItem) => void;
   handlePrintInvoice: (order: OrderItem) => void;
   handleUpdateStatus: (id: string, status: string) => void;
-  handleUpdatePaymentStatus?: (id: string, paymentStatus: string) => void;
+  onOpenPaymentModal?: (order: OrderItem) => void;
   setShippingModalOrder: (order: OrderItem) => void;
   setRejectModalOrder: (order: OrderItem) => void;
   setSelectedRejectPreset: (preset: string) => void;
@@ -34,7 +34,7 @@ export default function OrderCardItem({
   setSelectedOrder,
   handlePrintInvoice,
   handleUpdateStatus,
-  handleUpdatePaymentStatus,
+  onOpenPaymentModal,
   setShippingModalOrder,
   setRejectModalOrder,
   setSelectedRejectPreset,
@@ -148,6 +148,48 @@ export default function OrderCardItem({
             </div>
           )}
 
+          {/* Bank Transfer Reference & Transaction ID (non-COD or reconciled) */}
+          {(() => {
+            const methodLower = (order.payment_method || '').toLowerCase();
+            const isNonCod =
+              methodLower &&
+              !methodLower.includes('cod') &&
+              !methodLower.includes('tiền mặt') &&
+              !methodLower.includes('thu hộ');
+            const transferRef = order.payment_reference || (isNonCod ? `KADY ${orderCode.replace('ORD-', '')}` : '');
+            if (!transferRef && !order.transaction_id) return null;
+            return (
+              <div className="mt-2.5 p-2 rounded-xl bg-blue-50/70 border border-blue-200/80 text-xs text-blue-900 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <Landmark size={13} className="text-blue-600 shrink-0" />
+                  <span className="truncate text-[11px]">
+                    {transferRef ? (
+                      <>
+                        <strong>ND CK:</strong>{' '}
+                        <span className="font-mono font-bold text-emerald-700">{transferRef}</span>
+                      </>
+                    ) : null}
+                    {order.transaction_id ? (
+                      <span className="ml-1.5 font-mono text-[10px] text-blue-700">
+                        (GD: {order.transaction_id})
+                      </span>
+                    ) : null}
+                  </span>
+                </div>
+                {transferRef && (
+                  <button
+                    type="button"
+                    onClick={() => copyToClipboard(transferRef, `payref-${order._id}`)}
+                    className="text-[10px] text-blue-600 hover:text-blue-800 font-bold shrink-0 cursor-pointer"
+                    title="Sao chép nội dung chuyển khoản để đối chiếu sao kê"
+                  >
+                    {copiedId === `payref-${order._id}` ? 'Đã chép' : 'Chép'}
+                  </button>
+                )}
+              </div>
+            );
+          })()}
+
           {/* Carrier & Tracking badge */}
           {order.tracking_code && (
             <div className="mt-2.5 p-2 rounded-xl bg-indigo-50/80 border border-indigo-200 text-xs text-indigo-900 flex items-center justify-between">
@@ -189,7 +231,7 @@ export default function OrderCardItem({
         setSelectedOrder={setSelectedOrder}
         handlePrintInvoice={handlePrintInvoice}
         handleUpdateStatus={handleUpdateStatus}
-        handleUpdatePaymentStatus={handleUpdatePaymentStatus}
+        onOpenPaymentModal={onOpenPaymentModal}
         setShippingModalOrder={setShippingModalOrder}
         setRejectModalOrder={setRejectModalOrder}
         setSelectedRejectPreset={setSelectedRejectPreset}

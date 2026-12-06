@@ -14,14 +14,20 @@ from app.schemas.chatbot import (
 from app.services.chatbot_nlu import (
     CROSS_SELL_INTENT_KEYWORDS,
     GREETING_KEYWORDS,
+    ITEM_KEYWORD_EN_LABELS,
     PERSONAL_NCF_KEYWORDS,
+    POLICY_INTENT_KEYWORDS,
+    PRODUCT_TYPE_EN_LABELS,
     PROMO_ONLY_KEYWORDS,
+    RECOMMENDATION_TRIGGER_KEYWORDS,
     SIZE_INTENT_KEYWORDS,
+    SPORT_EN_LABELS,
     VOUCHER_INTENT_KEYWORDS,
     ParsedChatbotEntities,
     calculate_clothing_size,
     calculate_shoe_size,
     compute_effective_price,
+    has_phrase,
     has_size_in_stock,
     parse_chatbot_message,
     strip_accents,
@@ -33,8 +39,8 @@ from app.services.recommendation_service import RecommendationService, recommend
 
 class ChatbotService:
     """
-    Trợ lý AI Tư vấn Sản phẩm KADY Sports (Thuần nội bộ - Zero External API):
-    Kết hợp bộ phân tích ngôn ngữ tự nhiên (chatbot_nlu) + truy vấn kho (ChatbotRepository)
+    Trợ lý Tư vấn & Tra cứu KADY Sports (Rule-based NLU + PyTorch NeuMF 32D):
+    Kết hợp bộ phân tích ngôn ngữ tự nhiên tiếng Việt/Anh (chatbot_nlu) + truy vấn kho (ChatbotRepository)
     cùng mô hình học sâu NeuMF 32D, bán kèm Cosine 32D và bộ lọc khử trùng lặp 3 tầng.
     """
 
@@ -84,7 +90,7 @@ class ChatbotService:
                 max(84, int(84 + min(1.0, max(0.0, (total_score - 0.75) / 0.85)) * 15)),
             )
             reason = (
-                f"Cá nhân hóa NCF 32D ({p.sport_type})"
+                f"Phù hợp sở thích của bạn ({p.sport_type})"
                 if p.product_id in ncf_scores
                 else f"Đề xuất nổi bật môn {p.sport_type or 'Thể thao'}"
             )
@@ -228,9 +234,9 @@ class ChatbotService:
             size_advice=advice_obj,
             products=[to_product_card(p) for p in ranked_prods],
             suggested_replies=(
-                ["Mã giảm giá hôm nay", "Gợi ý hợp gu tôi (NCF)", "Giày chạy bộ dưới 2 triệu"]
+                ["Mã giảm giá hôm nay", "Gợi ý dành riêng cho bạn", "Giày chạy bộ dưới 2 triệu"]
                 if lang == "vi"
-                else ["Today's promo codes", "Personalized NCF picks", "Running shoes under 2M"]
+                else ["Today's promo codes", "Personalized for you", "Running shoes under 2M"]
             ),
             latency_ms=self._elapsed_ms(t0),
         )
@@ -316,9 +322,9 @@ class ChatbotService:
             vouchers=voucher_cards[:4],
             products=[to_product_card(p) for p in top_promo],
             suggested_replies=(
-                ["Gợi ý hợp gu tôi (NCF)", "Phụ kiện mua kèm giỏ hàng", "Tư vấn chọn size"]
+                ["Gợi ý dành riêng cho bạn", "Phụ kiện mua kèm giỏ hàng", "Tư vấn chọn size"]
                 if lang == "vi"
-                else ["Personalized NCF picks", "Cart cross-sell accessories", "Size advisor"]
+                else ["Personalized for you", "Cart matching accessories", "Size advisor"]
             ),
             latency_ms=self._elapsed_ms(t0),
         )
@@ -343,18 +349,18 @@ class ChatbotService:
                 cart_item_ids=seed_ids, top_k=4
             )
             reply = (
-                "Dựa trên **độ tương đồng góc Cosine không gian nhúng NCF 32 chiều** từ sản phẩm bạn đã chọn, đây là các phụ kiện bổ trợ ăn ý nhất:"
+                "Dựa trên các sản phẩm bạn đã chọn, đây là những **phụ kiện bổ trợ ăn ý và đồng bộ nhất** dành cho bạn:"
                 if lang == "vi"
-                else "Computed via **32D NCF Cosine Similarity** from your selected items, here are the best complementary accessories:"
+                else "Based on your selected items, here are the **best complementary sports accessories** for you:"
             )
             return ChatbotResponse(
                 intent="cross_sell",
                 reply=reply,
                 products=[to_product_card(p) for p in cross_prods],
                 suggested_replies=(
-                    ["Mã giảm giá hôm nay", "Tư vấn chọn size", "Gợi ý hợp gu tôi (NCF)"]
+                    ["Mã giảm giá hôm nay", "Tư vấn chọn size", "Gợi ý dành riêng cho bạn"]
                     if lang == "vi"
-                    else ["Today's promo codes", "Size advisor", "Personalized NCF picks"]
+                    else ["Today's promo codes", "Size advisor", "Personalized for you"]
                 ),
                 latency_ms=self._elapsed_ms(t0),
             )
@@ -364,9 +370,9 @@ class ChatbotService:
             acc_prods, current_user, ncf_scores, target_sport=parsed.detected_sport, top_k=4
         )
         reply = (
-            "Giỏ hàng của bạn hiện đang trống, mình gợi ý trước các **phụ kiện thể thao thiết yếu** được đánh giá cao nhất nhé! Khi bạn thêm vợt hoặc giày vào giỏ, mình sẽ tự động đo Cosine 32D để gợi ý phụ kiện đồng bộ."
+            "Giỏ hàng của bạn hiện đang trống, mình gợi ý trước các **phụ kiện thể thao thiết yếu** được đánh giá cao nhất nhé! Khi bạn thêm vợt hoặc giày vào giỏ, mình sẽ tự động gợi ý phụ kiện đồng bộ phù hợp."
             if lang == "vi"
-            else "Your cart is currently empty — here are our top-rated **essential sports accessories**! Once you add shoes or rackets to your cart, I'll compute 32D Cosine cross-sell matches automatically."
+            else "Your cart is currently empty — here are our top-rated **essential sports accessories**! Once you add shoes or rackets to your cart, I'll automatically suggest matching accessories."
         )
         return ChatbotResponse(
             intent="cross_sell",
@@ -391,37 +397,139 @@ class ChatbotService:
         if lang == "vi":
             greet_prefix = f"Xin chào **{user_label}**! " if user_label else "Xin chào bạn! "
             reply = (
-                f"{greet_prefix}Mình là **Trợ lý AI KADY Sports** (vận hành bởi mô hình học sâu **NeuMF 32D**).\n"
-                "Mình có thể tư vấn nhanh cho bạn:\n"
-                "• Tìm giày, vợt, quần áo theo **bộ môn & tầm giá**\n"
-                "• Đề xuất **cá nhân hóa hợp gu** của riêng bạn\n"
-                "• Tính **Size chuẩn** & săn **Mã giảm giá**"
+                f"{greet_prefix}Mình là **Trợ lý Tư vấn KADY Sports**.\n"
+                "Mình có thể hỗ trợ nhanh cho bạn:\n"
+                "• Tìm giày, vợt, quần áo theo **bộ môn, size & tầm giá**\n"
+                "• Đề xuất **gợi ý thông minh** dành riêng cho bạn\n"
+                "• Tính **Size chuẩn**, săn **Mã giảm giá** & giải đáp **Vận chuyển/Đổi trả**"
             )
         else:
             greet_prefix = f"Hello **{user_label}**! " if user_label else "Hello there! "
             reply = (
-                f"{greet_prefix}I'm the **KADY Sports AI Advisor** (powered by **32D NeuMF**).\n"
+                f"{greet_prefix}I'm the **KADY Sports Advisor**.\n"
                 "I can help you with:\n"
-                "• Finding gear by **sport, category & budget**\n"
-                "• **Personalized NCF** recommendations\n"
-                "• **Size calculation** & active **Promo codes**"
+                "• Finding gear by **sport, size & budget**\n"
+                "• **Smart Picks** tailored to your style\n"
+                "• **Size calculation**, active **Promo codes** & **Shipping/Return policies**"
             )
         return ChatbotResponse(
             intent="greeting",
             reply=reply,
             suggested_replies=(
                 [
-                    "✨ Gợi ý hợp gu tôi (NCF)",
+                    "✨ Gợi ý dành riêng cho bạn",
                     "🏸 Vợt cầu lông dưới 2 triệu",
                     "📏 Tư vấn chọn size",
                     "🎁 Mã giảm giá hôm nay",
                 ]
                 if lang == "vi"
                 else [
-                    "✨ Personalized NCF picks",
+                    "✨ Smart Picks for you",
                     "🏸 Badminton rackets under 2M",
                     "📏 Size advisor",
                     "🎁 Active promo codes",
+                ]
+            ),
+            latency_ms=self._elapsed_ms(t0),
+        )
+
+    def _handle_policy_info(self, norm_msg: str, lang: str, t0: float) -> ChatbotResponse:
+        """Luồng 5b: Giải đáp chính sách giao hàng, đổi trả, bảo hành, liên hệ và hướng dẫn tra cứu đơn hàng."""
+        is_order_query = any(k in norm_msg for k in ("tra cuu don", "kiem tra don", "tinh trang don", "don hang cua toi", "track order", "order status"))
+        is_shipping = any(k in norm_msg for k in ("phi ship", "tien ship", "cuoc phi", "van chuyen", "giao hang", "dong kiem", "shipping", "delivery", "bao lau nhan"))
+        is_return_warranty = any(k in norm_msg for k in ("doi tra", "doi size", "hoan tien", "bao hanh", "return policy", "warranty"))
+
+        if lang == "vi":
+            if is_order_query:
+                reply = (
+                    "Để **tra cứu tình trạng đơn hàng**, bạn có thể mở mục **Tra cứu đơn** trên thanh menu (nhập mã đơn như `ORD-...` hoặc SĐT) hoặc xem trong **Tài khoản → Lịch sử mua hàng**.\n"
+                    "• Nếu cần hỗ trợ gấp về vận đơn, gọi Hotline **1900 6868** (08:00 – 22:00)."
+                )
+            elif is_shipping and not is_return_warranty:
+                reply = (
+                    "**Chính sách Giao hàng & Đồng kiểm tại KADY Sports:**\n"
+                    "• **Freeship toàn quốc** cho đơn từ **500.000đ** (499.000đ trở lên).\n"
+                    "• **Nội thành TP.HCM & Hà Nội:** 25.000đ *(giao nhanh 2–4h hoặc trong ngày)*.\n"
+                    "• **Tỉnh thành khác:** 30.000đ – 35.000đ *(1–4 ngày làm việc)*.\n"
+                    "• Hỗ trợ **đồng kiểm mở hộp** kiểm tra đúng mẫu, đúng size trước khi thanh toán."
+                )
+            elif is_return_warranty:
+                reply = (
+                    "**Chính sách Đổi size & Bảo hành KADY Sports:**\n"
+                    "• **Đổi size tận nhà 30 ngày:** Shipper mang size mới đến đổi trực tiếp tại cửa, sản phẩm còn nguyên tem mác & chưa sử dụng.\n"
+                    "• **Bảo hành chính hãng:** Giày thể thao **6 tháng** (bung keo/sút chỉ/nứt đế), Vợt Cầu lông & Pickleball **3–6 tháng**, Quần áo **30 ngày**."
+                )
+            else:
+                reply = (
+                    "**Thông tin liên hệ & Chính sách KADY Sports:**\n"
+                    "• **Địa chỉ:** 123 Đường Thể Thao, Quận 7, TP. Hồ Chí Minh\n"
+                    "• **Hotline:** **1900 6868** (08:00 – 22:00 hàng ngày) • Email: `support@kady.vn`\n"
+                    "• **Ưu đãi:** Freeship đơn từ 500.000đ • Đổi size tận nhà 30 ngày • Bảo hành lên đến 6 tháng."
+                )
+        else:
+            if is_order_query:
+                reply = (
+                    "To **track your order**, visit **Track Order** in the top navigation bar (enter your order ID such as `ORD-...`) or check **My Account → Order History**.\n"
+                    "• For urgent shipping inquiries, call Hotline **1900 6868** (08:00 – 22:00)."
+                )
+            elif is_shipping and not is_return_warranty:
+                reply = (
+                    "**KADY Sports Shipping & Open-Box Policy:**\n"
+                    "• **Nationwide Free Shipping** on orders from **500,000đ**.\n"
+                    "• **Inner HCMC & Hanoi:** 25,000đ *(2–4h express or same-day)*.\n"
+                    "• **Other provinces:** 30,000đ – 35,000đ *(1–4 business days)*.\n"
+                    "• **Open-box inspection** is supported before payment."
+                )
+            elif is_return_warranty:
+                reply = (
+                    "**KADY Sports Returns & Warranty:**\n"
+                    "• **30-Day Doorstep Size Exchange:** Our courier delivers the replacement size directly to your door (unworn with original tags).\n"
+                    "• **Official Warranty:** **6 months** for sports shoes, **3–6 months** for Badminton & Pickleball rackets, and **30 days** for apparel."
+                )
+            else:
+                reply = (
+                    "**KADY Sports Contact & Store Policies:**\n"
+                    "• **HQ:** 123 Sports Blvd, District 7, Ho Chi Minh City\n"
+                    "• **Hotline:** **1900 6868** (08:00 – 22:00 daily) • Email: `support@kady.vn`\n"
+                    "• **Perks:** Free shipping from 500,000đ • 30-day doorstep size exchange • Up to 6-month warranty."
+                )
+
+        return ChatbotResponse(
+            intent="policy_info",
+            reply=reply,
+            suggested_replies=(
+                ["Mã giảm giá hôm nay", "Tư vấn chọn size", "Gợi ý dành riêng cho bạn"]
+                if lang == "vi"
+                else ["Today's promo codes", "Size advisor", "Personalized for you"]
+            ),
+            latency_ms=self._elapsed_ms(t0),
+        )
+
+    def _handle_out_of_scope(self, lang: str, t0: float) -> ChatbotResponse:
+        """Luồng 5c: Phản hồi lịch sự khi câu hỏi nằm ngoài phạm vi tư vấn sản phẩm thể thao."""
+        reply = (
+            "Xin lỗi, mình là trợ lý chuyên **tra cứu sản phẩm thể thao, tính size, mã giảm giá và chính sách của KADY Sports** nên chưa thể giải đáp câu hỏi này.\n"
+            "Bạn hãy thử hỏi mình theo các gợi ý bên dưới nhé!"
+            if lang == "vi"
+            else "Sorry, I specialize in **KADY Sports gear lookup, size calculation, promo codes, and store policies**, so I can't answer off-topic questions.\n"
+            "Try asking me one of the options below!"
+        )
+        return ChatbotResponse(
+            intent="out_of_scope",
+            reply=reply,
+            suggested_replies=(
+                [
+                    "✨ Gợi ý dành riêng cho bạn",
+                    "⚽ Giày đá bóng dưới 1 triệu",
+                    "📏 Tư vấn chọn size",
+                    "🚚 Phí ship & Đổi trả",
+                ]
+                if lang == "vi"
+                else [
+                    "✨ Smart Picks for you",
+                    "⚽ Football boots under 1M",
+                    "📏 Size advisor",
+                    "🚚 Shipping & Returns",
                 ]
             ),
             latency_ms=self._elapsed_ms(t0),
@@ -445,9 +553,9 @@ class ChatbotService:
         )
         sport_note = f" môn **{detected_sport}**" if detected_sport else ""
         reply = (
-            f"Dựa trên mô hình học sâu **NeuMF 32D kết hợp Hồ sơ thị hiếu 512D**, đây là Top sản phẩm{sport_note} có độ tương thích cao nhất dành cho bạn:"
+            f"Dựa trên sở thích và gu thể thao của bạn, đây là **Top sản phẩm{sport_note} phù hợp nhất** dành riêng cho bạn:"
             if lang == "vi"
-            else "Powered by our **32D NeuMF + 512D Visual Taste** model, here are your highest-affinity picks:"
+            else "Tailored to your sporting preferences and style, here are your top **Personalized Picks**:"
         )
         return ChatbotResponse(
             intent="personal_ncf",
@@ -456,7 +564,7 @@ class ChatbotService:
             suggested_replies=(
                 ["Phụ kiện mua kèm giỏ hàng", "Tư vấn chọn size", "Mã giảm giá hôm nay"]
                 if lang == "vi"
-                else ["Cart cross-sell accessories", "Size advisor", "Today's promo codes"]
+                else ["Cart matching accessories", "Size advisor", "Today's promo codes"]
             ),
             latency_ms=self._elapsed_ms(t0),
         )
@@ -492,10 +600,17 @@ class ChatbotService:
             not detected_sport
             and not parsed.detected_product_type
             and not parsed.specific_kw
+            and not parsed.requested_size
             and parsed.min_price is None
             and parsed.max_price is None
             and not is_promo_only
         ):
+            is_asking_rec = has_phrase(parsed.norm_msg, RECOMMENDATION_TRIGGER_KEYWORDS) or len(
+                parsed.norm_msg.strip()
+            ) <= 4
+            if not is_asking_rec:
+                return self._handle_out_of_scope(lang, t0)
+
             uid_str = str(current_user.id) if current_user and getattr(current_user, "id", None) else ""
             recs = await recommendation_service.get_recommendations_for_user(
                 user_id=uid_str,
@@ -503,9 +618,9 @@ class ChatbotService:
                 current_product_id=req.current_product_id,
             )
             reply = (
-                "Mình đề xuất một số sản phẩm thể thao nổi bật được xếp hạng bởi mô hình **NCF 32D** cho bạn tham khảo nhé! Bạn cũng có thể nhắn rõ **môn thể thao + tầm giá** *(VD: Giày chạy bộ dưới 1tr5)* để mình lọc sát nhất."
+                "Mình đề xuất một số **gợi ý thông minh** nổi bật để bạn tham khảo nhé! Bạn cũng có thể nhắn rõ **môn thể thao + tầm giá** *(VD: Giày chạy bộ dưới 1tr5)* để mình lọc sát nhất."
                 if lang == "vi"
-                else "Here are top-ranked **32D NCF** sports picks for you! You can also specify a **sport + budget** *(e.g., Running shoes under 1.5M)* for exact filtering."
+                else "Here are some **Smart Picks** tailored for you! You can also specify a **sport + budget** *(e.g., Running shoes under 1.5M)* for exact filtering."
             )
             return ChatbotResponse(
                 intent="fallback",
@@ -538,6 +653,19 @@ class ChatbotService:
             if kw_filtered:
                 pool = kw_filtered
 
+        size_relaxed = False
+        if parsed.requested_size:
+            size_tokens = (
+                ["XXL", "2XL"]
+                if parsed.requested_size == "XXL"
+                else list(dict.fromkeys([parsed.requested_size, parsed.requested_size.split(".")[0]]))
+            )
+            size_filtered = [p for p in pool if has_size_in_stock(p, size_tokens)]
+            if size_filtered:
+                pool = size_filtered
+            else:
+                size_relaxed = True
+
         price_relaxed = False
         if parsed.min_price is not None or parsed.max_price is not None:
             price_filtered = [
@@ -565,16 +693,34 @@ class ChatbotService:
 
         criteria_parts: List[str] = []
         if parsed.specific_kw:
-            criteria_parts.append(f"**{parsed.specific_kw}**")
+            kw_label = (
+                ITEM_KEYWORD_EN_LABELS.get(parsed.specific_kw, parsed.specific_kw)
+                if lang == "en"
+                else parsed.specific_kw
+            )
+            criteria_parts.append(f"**{kw_label}**")
         elif parsed.detected_product_type:
-            criteria_parts.append(f"**{parsed.detected_product_type.lower()}**")
+            ptype_label = (
+                PRODUCT_TYPE_EN_LABELS.get(parsed.detected_product_type, parsed.detected_product_type.lower())
+                if lang == "en"
+                else parsed.detected_product_type.lower()
+            )
+            criteria_parts.append(f"**{ptype_label}**")
         else:
             criteria_parts.append("sản phẩm" if lang == "vi" else "gear")
 
         if detected_sport:
-            criteria_parts.append(
-                f"môn **{detected_sport}**" if lang == "vi" else f"for **{detected_sport}**"
+            sport_label = (
+                SPORT_EN_LABELS.get(detected_sport, detected_sport)
+                if lang == "en"
+                else detected_sport
             )
+            criteria_parts.append(
+                f"môn **{sport_label}**" if lang == "vi" else f"for **{sport_label}**"
+            )
+
+        if parsed.requested_size and not size_relaxed:
+            criteria_parts.append(f"size **{parsed.requested_size}**")
 
         if parsed.min_price is not None and parsed.max_price is not None:
             criteria_parts.append(
@@ -598,15 +744,21 @@ class ChatbotService:
         criteria_str = " ".join(criteria_parts)
         if price_relaxed:
             reply = (
-                f"Hiện chưa có mẫu khớp chính xác mức giá trên, nhưng mình tìm được các mẫu {criteria_parts[0]} **gần tầm giá nhất** và được xếp hạng ưu tiên theo điểm **NCF** cho bạn:"
+                f"Hiện chưa có mẫu khớp chính xác mức giá trên, nhưng mình tìm được các mẫu {criteria_parts[0]} **gần tầm giá nhất** và phù hợp với sở thích của bạn:"
                 if lang == "vi"
-                else "No exact match in that strict price bracket, so here are the **closest-priced options** ranked by **NCF** affinity:"
+                else f"No exact match in that strict price bracket, so here are the **closest-priced** {criteria_parts[0]} options matched to your preferences:"
+            )
+        elif size_relaxed and parsed.requested_size:
+            reply = (
+                f"Hiện mẫu {criteria_parts[0]} **size {parsed.requested_size}** tạm hết tồn kho chính xác, mình gợi ý trước các lựa chọn {criteria_str} gần nhất phù hợp với bạn:"
+                if lang == "vi"
+                else f"Exact **size {parsed.requested_size}** is currently out of stock for those filters, so here are the closest {criteria_str} picks matched for you:"
             )
         else:
             reply = (
-                f"Mình đã chọn lọc Top {criteria_str} phù hợp nhất (ưu tiên theo điểm tương thích **NeuMF 32D** và đánh giá thực tế):"
+                f"Mình đã chọn lọc Top {criteria_str} **phù hợp nhất** theo sở thích và đánh giá thực tế từ khách hàng:"
                 if lang == "vi"
-                else f"Here are the best {criteria_str} ranked by **32D NeuMF** affinity and customer ratings:"
+                else f"Here are the top {criteria_str} matched to your preferences and customer ratings:"
             )
 
         next_chips_vi = ["Tư vấn chọn size", "Phụ kiện mua kèm", "Mã giảm giá hôm nay"]
@@ -641,10 +793,24 @@ class ChatbotService:
 
         ncf_scores = self._get_user_ncf_scores(current_user)
 
-        if parsed.has_body_metrics or any(kw in parsed.norm_msg for kw in SIZE_INTENT_KEYWORDS):
+        has_product_filter = bool(
+            parsed.detected_sport
+            or parsed.detected_product_type
+            or parsed.specific_kw
+            or parsed.requested_size
+            or parsed.min_price is not None
+            or parsed.max_price is not None
+        )
+        is_size_advice = parsed.has_body_metrics or (
+            any(kw in parsed.norm_msg for kw in SIZE_INTENT_KEYWORDS) and not has_product_filter
+        )
+        if is_size_advice:
             return await self._handle_size_advice(
                 parsed, lang, current_user, ncf_scores, context_product, t0
             )
+
+        if any(kw in parsed.norm_msg for kw in POLICY_INTENT_KEYWORDS) and not has_product_filter:
+            return self._handle_policy_info(parsed.norm_msg, lang, t0)
 
         if any(kw in parsed.norm_msg for kw in VOUCHER_INTENT_KEYWORDS):
             return await self._handle_voucher_intent(lang, current_user, ncf_scores, t0)
@@ -657,10 +823,7 @@ class ChatbotService:
         is_greeting = (
             len(parsed.norm_msg.strip()) <= 18
             and any(g in parsed.norm_msg for g in GREETING_KEYWORDS)
-            and not parsed.detected_sport
-            and not parsed.detected_product_type
-            and parsed.min_price is None
-            and parsed.max_price is None
+            and not has_product_filter
         )
         if is_greeting:
             return self._handle_greeting(lang, current_user, t0)

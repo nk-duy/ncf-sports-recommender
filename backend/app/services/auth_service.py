@@ -7,10 +7,12 @@ import time
 import uuid
 from typing import Any, Dict, Optional, Tuple
 
+import httpx
 from fastapi import HTTPException
 from fastapi.security import OAuth2PasswordRequestForm
 
 from app.core.cache import fast_cache
+from app.core.config import settings
 from app.core.security import create_access_token, get_password_hash, verify_password
 from app.models.user import User
 from app.schemas.user import UserCreate, UserResponse, UserUpdate
@@ -122,6 +124,122 @@ class AuthService:
             if changed:
                 await user.save()
         return user
+
+    @staticmethod
+    async def verify_google_oauth_token(
+        credential: Optional[str] = None,
+        access_token: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Xác thực trực tiếp ID Token hoặc OAuth Access Token với máy chủ Google."""
+        clean_cred = (credential or "").strip()
+        clean_access = (access_token or "").strip()
+        if not clean_cred and not clean_access:
+            raise HTTPException(
+                status_code=400,
+                detail="Thiếu mã xác thực Google (credential hoặc access_token).",
+            )
+
+        expected_client_id = (settings.GOOGLE_CLIENT_ID or "").strip()
+
+        try:
+            async with httpx.AsyncClient(timeout=10.0) as client:
+                if clean_cred:
+                    resp = await client.get(
+                        "https://oauth2.googleapis.com/tokeninfo",
+                        params={"id_token": clean_cred},
+                    )
+                    if resp.status_code != 200:
+                        raise HTTPException(
+                            status_code=401,
+                            detail="Google ID Token không hợp lệ hoặc đã hết hạn.",
+                        )
+                    payload = resp.json()
+                    issuer = str(payload.get("iss") or "")
+                    if issuer and issuer not in ("accounts.google.com", "https://accounts.google.com"):
+                        raise HTTPException(
+                            status_code=401,
+                            detail="Nguồn phát hành Google Token không hợp lệ.",
+                        )
+                    if expected_client_id and payload.get("aud") != expected_client_id:
+                        raise HTTPException(
+                            status_code=401,
+                            detail="Google Token không khớp với Client ID của KADY Sports.",
+                        )
+                    email = str(payload.get("email") or "").strip().lower()
+                    email_verified = str(payload.get("email_verified") or "").lower() == "true" or payload.get("email_verified") is True
+                    full_name = str(payload.get("name") or "").strip() or None
+                else:
+                    if expected_client_id:
+                        token_info_resp = await client.get(
+                            "https://oauth2.googleapis.com/tokeninfo",
+                            params={"access_token": clean_access},
+                        )
+                        if token_info_resp.status_code != 200:
+                            raise HTTPException(
+                                status_code=401,
+                                detail="Google Access Token không hợp lệ hoặc đã hết hạn.",
+                            )
+                        token_info = token_info_resp.json()
+                        aud = token_info.get("aud") or token_info.get("azp")
+                        if aud != expected_client_id:
+                            raise HTTPException(
+                                status_code=401,
+                                detail="Google Access Token không khớp với Client ID của KADY Sports.",
+                            )
+
+                    userinfo_resp = await client.get(
+                        "https://www.googleapis.com/oauth2/v3/userinfo",
+                        headers={"Authorization": f"Bearer {clean_access}"},
+                    )
+                    if userinfo_resp.status_code != 200:
+                        raise HTTPException(
+                            status_code=401,
+                            detail="Không thể xác thực thông tin tài khoản với máy chủ Google.",
+                        )
+                    payload = userinfo_resp.json()
+                    email = str(payload.get("email") or "").strip().lower()
+                    email_verified = str(payload.get("email_verified") or "").lower() == "true" or payload.get("email_verified") is True
+                    full_name = str(payload.get("name") or "").strip() or None
+        except HTTPException:
+            raise
+        except httpx.HTTPError as exc:
+            logger.error("[AuthService][Google OAuth] Lỗi kết nối Google API: %s", exc)
+            raise HTTPException(
+                status_code=502,
+                detail="Không thể kết nối đến máy chủ xác thực Google. Vui lòng thử lại sau.",
+            )
+
+        if not email or not email_verified:
+            raise HTTPException(
+                status_code=400,
+                detail="Tài khoản Google chưa xác minh địa chỉ email hợp lệ.",
+            )
+
+        return {"email": email, "full_name": full_name}
+
+    @staticmethod
+    async def login_with_google_oauth(
+        credential: Optional[str] = None,
+        access_token: Optional[str] = None,
+        interested_sports: Optional[list[str]] = None,
+    ) -> Tuple[User, str, bool]:
+        """Xác thực Google OAuth thật, tạo/cập nhật tài khoản khách hàng và cấp JWT."""
+        google_profile = await AuthService.verify_google_oauth_token(
+            credential=credential,
+            access_token=access_token,
+        )
+        email = google_profile["email"]
+        existing_user = await AuthService.get_user_by_email_insensitive(email)
+        is_new_user = existing_user is None
+
+        user = await AuthService._upsert_customer_by_email(
+            email=email,
+            full_name=google_profile.get("full_name"),
+            interested_sports=interested_sports,
+            overwrite_sports=False,
+        )
+        jwt_token = AuthService.create_token(user.username)
+        return user, jwt_token, is_new_user
 
     @staticmethod
     async def handle_social_login(

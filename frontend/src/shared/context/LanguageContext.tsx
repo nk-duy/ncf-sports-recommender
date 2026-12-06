@@ -3,9 +3,14 @@
 import React, { createContext, useContext, useSyncExternalStore, ReactNode } from 'react';
 import {
   translateCategoryDisplay,
+  translateColorDisplay,
   translateProductTypeDisplay,
+  translateSizeDisplay,
   translateSportDisplay,
 } from '@/shared/lib/catalogI18n';
+import { policyAndSizeDictionary } from '@/shared/lib/policyAndSizeI18n';
+import { productDetailDictionary } from '@/shared/lib/productDetailI18n';
+import { orderTrackingDictionary } from '@/shared/lib/orderTrackingI18n';
 
 export type Language = 'vi' | 'en';
 
@@ -563,41 +568,41 @@ export const dictionary: Translations = {
 
   // Common UI & Floating KADY AI Chatbot Widget
   'common.back_to_top': { vi: 'Lên đầu trang', en: 'Back to top' },
-  'chatbot.launcher_label': { vi: 'Trợ lý KADY Sports', en: 'KADY Sports AI' },
+  'chatbot.launcher_label': { vi: 'Trợ lý KADY Sports', en: 'KADY Sports Advisor' },
   'chatbot.launcher_open_aria': {
-    vi: 'Mở Trợ lý AI KADY Sports',
-    en: 'Open KADY Sports AI Assistant',
+    vi: 'Mở Trợ lý Tư vấn KADY Sports',
+    en: 'Open KADY Sports Advisor',
   },
   'chatbot.launcher_bubble': {
     vi: 'Cần chọn size hay gợi ý đồ hợp gu?',
-    en: 'Need size help or NCF gear picks?',
+    en: 'Need size help or smart picks?',
   },
   'chatbot.launcher_bubble_1': {
     vi: 'Cần chọn size hay gợi ý đồ hợp gu?',
-    en: 'Need size help or NCF gear picks?',
+    en: 'Need size help or smart picks?',
   },
   'chatbot.launcher_bubble_2': {
     vi: 'Nhập chiều cao, cân nặng để đo size chuẩn nhé!',
     en: 'Share your height & weight for a quick size fit!',
   },
   'chatbot.launcher_bubble_3': {
-    vi: 'Khám phá đồ thể thao hợp gu từ AI NCF?',
-    en: 'Discover AI NCF gear tailored to your style?',
+    vi: 'Khám phá đồ thể thao dành riêng cho bạn?',
+    en: 'Discover smart picks tailored to your style?',
   },
   'chatbot.launcher_bubble_4': {
-    vi: 'Hỏi tôi mã giảm giá hot hôm nay nhé!',
-    en: "Ask me for today's hot promo codes!",
+    vi: 'Hỏi tôi mã giảm giá hoặc phí ship hôm nay nhé!',
+    en: "Ask me for today's promo codes or shipping fees!",
   },
   'chatbot.launcher_bubble_dismiss': {
     vi: 'Ẩn lời chào',
     en: 'Dismiss greeting',
   },
-  'chatbot.title': { vi: 'Trợ lý AI KADY Sports', en: 'KADY AI Advisor' },
-  'chatbot.subtitle': { vi: 'Tư vấn sản phẩm & chọn size', en: 'Product & size advisor' },
+  'chatbot.title': { vi: 'Trợ lý Tư vấn KADY Sports', en: 'KADY Sports Advisor' },
+  'chatbot.subtitle': { vi: 'Tra cứu sản phẩm, chọn size & gợi ý thông minh', en: 'Gear lookup, sizing & smart picks' },
   'chatbot.reset_title': { vi: 'Làm mới hội thoại', en: 'Reset conversation' },
   'chatbot.minimize_title': { vi: 'Thu nhỏ', en: 'Minimize' },
   'chatbot.close_title': { vi: 'Đóng', en: 'Close' },
-  'chatbot.tab.consult': { vi: 'Hỏi tư vấn', en: 'AI Advisor' },
+  'chatbot.tab.consult': { vi: 'Hỏi tư vấn', en: 'Advisor' },
   'chatbot.tab.search': { vi: 'Tìm sản phẩm', en: 'Find Gear' },
 
   // Chatbot Salutation / Profile Card
@@ -618,29 +623,29 @@ export const dictionary: Translations = {
   },
   'chatbot.profile.change': { vi: 'Đổi xưng hô', en: 'Edit name' },
   'chatbot.welcome.default': {
-    vi: 'Xin chào! Em là **Trợ lý AI KADY Sports** tích hợp mô hình **NeuMF 32D**. Em có thể giúp bạn chọn size, tìm đồ thể thao hoặc gợi ý hợp gu ạ!',
-    en: 'Hello! I am the **KADY Sports AI Advisor** powered by **NeuMF 32D**. I can help with sizing, gear search, or personalized picks!',
+    vi: 'Xin chào! Em là **Trợ lý Tư vấn KADY Sports**. Em có thể giúp bạn tìm sản phẩm, chọn size, tra chính sách hoặc gợi ý dành riêng cho bạn ạ!',
+    en: 'Hello! I am the **KADY Sports Advisor**. I can help with gear search, sizing, store policies, or personalized picks for you!',
   },
   'chatbot.welcome.anh_named': {
-    vi: 'Chào **anh {name}**! Em có thể giúp anh chọn size, tìm đồ thể thao hoặc gợi ý hợp gu theo **NCF** ạ.',
-    en: 'Hi **{name}**! I can help you choose the right men\'s size, browse sports gear, or get personalized **NCF** picks.',
+    vi: 'Chào **anh {name}**! Em có thể giúp anh chọn size, tìm đồ thể thao hoặc gợi ý dành riêng cho anh ạ.',
+    en: 'Hi **{name}**! I can help you choose the right men\'s size, browse sports gear, or get personalized picks for you.',
   },
   'chatbot.welcome.chi_named': {
-    vi: 'Chào **chị {name}**! Em có thể giúp chị chọn size, tìm đồ thể thao hoặc gợi ý hợp gu theo **NCF** ạ.',
-    en: 'Hi **{name}**! I can help you choose the right women\'s size, browse sports gear, or get personalized **NCF** picks.',
+    vi: 'Chào **chị {name}**! Em có thể giúp chị chọn size, tìm đồ thể thao hoặc gợi ý dành riêng cho chị ạ.',
+    en: 'Hi **{name}**! I can help you choose the right women\'s size, browse sports gear, or get personalized picks for you.',
   },
   'chatbot.welcome.anh_only': {
-    vi: 'Chào **anh**! Em có thể giúp anh chọn size, tìm đồ thể thao hoặc gợi ý hợp gu theo **NCF** ạ.',
-    en: 'Hello! I can help you choose the right men\'s size, browse sports gear, or get personalized **NCF** picks.',
+    vi: 'Chào **anh**! Em có thể giúp anh chọn size, tìm đồ thể thao hoặc gợi ý dành riêng cho anh ạ.',
+    en: 'Hello! I can help you choose the right men\'s size, browse sports gear, or get personalized picks for you.',
   },
   'chatbot.welcome.chi_only': {
-    vi: 'Chào **chị**! Em có thể giúp chị chọn size, tìm đồ thể thao hoặc gợi ý hợp gu theo **NCF** ạ.',
-    en: 'Hello! I can help you choose the right women\'s size, browse sports gear, or get personalized **NCF** picks.',
+    vi: 'Chào **chị**! Em có thể giúp chị chọn size, tìm đồ thể thao hoặc gợi ý dành riêng cho chị ạ.',
+    en: 'Hello! I can help you choose the right women\'s size, browse sports gear, or get personalized picks for you.',
   },
 
   // Chatbot Quick Chips, Cards & Input Footer
   'chatbot.chip.vouchers': { vi: 'Mã giảm giá', en: 'Promo codes' },
-  'chatbot.chip.ncf': { vi: 'Gợi ý hợp gu (NCF)', en: 'NCF Picks' },
+  'chatbot.chip.ncf': { vi: 'Gợi ý dành cho bạn', en: 'Smart Picks' },
   'chatbot.chip.size': { vi: 'Tư vấn chọn size', en: 'Size advisor' },
   'chatbot.chip.cart': { vi: 'Phụ kiện giỏ hàng', en: 'Cart accessories' },
   'chatbot.input.placeholder': {
@@ -649,8 +654,8 @@ export const dictionary: Translations = {
   },
   'chatbot.input.send': { vi: 'Gửi', en: 'Send' },
   'chatbot.disclaimer': {
-    vi: 'Trợ lý AI có thể sai sót, hãy kiểm tra kỹ trước khi đặt.',
-    en: 'AI assistant may make mistakes, please verify before ordering.',
+    vi: 'Trợ lý tra cứu & gợi ý tự động, hãy kiểm tra kỹ thông tin trước khi đặt.',
+    en: 'Automated lookup & recommendation assistant; please verify details before ordering.',
   },
   'chatbot.size.box_title': { vi: 'Kết quả đo Size chuẩn KADY', en: 'Recommended KADY Size' },
   'chatbot.size.apparel': { vi: 'Quần áo:', en: 'Apparel:' },
@@ -1063,6 +1068,9 @@ export const dictionary: Translations = {
     vi: 'Lỗi khi lưu ảnh từ Camera.',
     en: 'Failed to capture image from camera.',
   },
+  ...policyAndSizeDictionary,
+  ...productDetailDictionary,
+  ...orderTrackingDictionary,
 };
 
 interface LanguageContextType {
@@ -1073,6 +1081,8 @@ interface LanguageContextType {
   translateSport: (sport: string) => string;
   translateProductType: (productType: string) => string;
   translateCategory: (category: string) => string;
+  translateColor: (color: string) => string;
+  translateSize: (size: string) => string;
 }
 
 const LanguageContext = createContext<LanguageContextType>({
@@ -1083,6 +1093,8 @@ const LanguageContext = createContext<LanguageContextType>({
   translateSport: (sport: string) => sport,
   translateProductType: (productType: string) => productType,
   translateCategory: (category: string) => category,
+  translateColor: (color: string) => color,
+  translateSize: (size: string) => size,
 });
 
 const langListeners = new Set<() => void>();
@@ -1160,6 +1172,12 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
   const translateCategory = (category: string): string =>
     translateCategoryDisplay(category, language);
 
+  const translateColor = (color: string): string =>
+    translateColorDisplay(color, language);
+
+  const translateSize = (size: string): string =>
+    translateSizeDisplay(size, language);
+
   return (
     <LanguageContext.Provider
       value={{
@@ -1170,6 +1188,8 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
         translateSport,
         translateProductType,
         translateCategory,
+        translateColor,
+        translateSize,
       }}
     >
       {children}

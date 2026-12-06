@@ -166,17 +166,17 @@ def score_hybrid_ncf_candidates(
         match_percent = min(99, max(82, int(82 + min(1.0, max(0.0, (final_score - 0.70) / 1.15)) * 17)))
 
         if is_cross_sport_discovery:
-            reason = f"Khám phá liên bộ môn {p.sport_type} (Hợp Thị giác {visual_feature_dim}D & NeuMF)"
+            reason = f"Khám phá bộ môn {p.sport_type} phù hợp với phong cách của bạn"
         elif not discovery_mode and target_sport and p.sport_type == target_sport:
             reason = f"Cùng bộ môn {p.sport_type} đang xem"
         elif not discovery_mode and user_interested_sports and p.sport_type in user_interested_sports:
             reason = "Thuộc bộ môn yêu thích trong Hồ sơ thể thao"
         elif w_visual >= 0.8 and visual_sim >= 0.65:
-            reason = f"Tương đồng Thị giác {visual_feature_dim}D ({int(round(visual_sim * 100))}%) · {p.sport_type or 'Thể thao'}"
+            reason = f"Kiểu dáng & màu sắc tương đồng ({int(round(visual_sim * 100))}%) · {p.sport_type or 'Thể thao'}"
         elif boost_type > 0 or boost_cat > 0:
             reason = f"Cùng nhóm sản phẩm {p.product_type or 'thể thao'}"
         else:
-            reason = f"Khớp sở thích cá nhân NeuMF ({match_percent}%)"
+            reason = f"Gợi ý dành riêng cho bạn ({match_percent}% phù hợp)"
 
         p.ai_explanation = {
             "strategy": "hybrid_ncf",
@@ -270,13 +270,13 @@ def score_context_cold_start_candidates(
         match_percent = min(98, max(82, int(82 + min(1.0, max(0.0, (final_score - 0.70) / 1.15)) * 16)))
 
         if is_cross_sport_discovery:
-            reason = f"Khám phá liên bộ môn {p.sport_type} (Tương đồng Thị giác {visual_feature_dim}D & NCF)"
+            reason = f"Khám phá bộ môn {p.sport_type} phù hợp với phong cách của bạn"
         elif not discovery_mode and target_sport and p.sport_type == target_sport:
             reason = f"Cùng bộ môn {p.sport_type} đang xem"
         elif w_visual >= 0.8 and visual_sim >= 0.65:
-            reason = f"Tương đồng Thị giác {visual_feature_dim}D ({int(round(visual_sim * 100))}%) · {p.sport_type or 'Thể thao'}"
+            reason = f"Kiểu dáng & màu sắc tương đồng ({int(round(visual_sim * 100))}%) · {p.sport_type or 'Thể thao'}"
         elif sim_val is not None and sim_val > 0.5:
-            reason = f"Tương đồng vector sản phẩm ({round(sim_val * 100)}%)"
+            reason = f"Sản phẩm tương tự bạn đã xem ({round(sim_val * 100)}%)"
         elif boost_type > 0 or boost_cat > 0:
             reason = f"Cùng nhóm {p.product_type or 'sản phẩm'}"
         else:
@@ -342,9 +342,9 @@ def score_diverse_trending_candidates(
         match_percent = min(98, max(83, int(83 + min(1.0, max(0.0, (final_score - 0.70) / 1.10)) * 15)))
 
         if is_cross_sport_discovery:
-            reason = f"Khám phá liên bộ môn {p.sport_type} (Tương đồng Thị giác {visual_feature_dim}D & NCF)"
+            reason = f"Khám phá bộ môn {p.sport_type} phù hợp với phong cách của bạn"
         elif w_visual >= 0.8 and visual_sim >= 0.65:
-            reason = f"Tương đồng Thị giác {visual_feature_dim}D ({int(round(visual_sim * 100))}%) · {p.sport_type or 'Thể thao'}"
+            reason = f"Kiểu dáng & màu sắc tương đồng ({int(round(visual_sim * 100))}%) · {p.sport_type or 'Thể thao'}"
         else:
             reason = f"Xu hướng nổi bật môn {p.sport_type or 'thể thao'} ({p.rating or 5.0}★)"
 
@@ -465,7 +465,7 @@ def attach_cross_sell_explanations(prods: List[Product], pid_to_sim: Dict[str, f
             "rating_score": rating_score,
             "final_score": final_score,
             "match_percent": match_percent,
-            "reason": f"Tương đồng vector giỏ hàng (Cosine: {cosine_score})",
+            "reason": f"Phụ kiện phù hợp với sản phẩm trong giỏ ({match_percent}%)",
         }
     prods.sort(key=lambda item: (item.ai_explanation or {}).get("final_score", 0), reverse=True)
     return prods
@@ -490,3 +490,4 @@ def attach_fallback_cross_sell_explanations(prods: List[Product]) -> List[Produc
             "reason": f"Phụ kiện bán chạy cùng môn {p.sport_type or 'thể thao'}",
         }
     return prods
+

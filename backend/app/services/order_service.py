@@ -191,6 +191,7 @@ class OrderService:
             discount_amount=order_data.discount_amount,
             shipping_method=order_data.shipping_method,
             payment_status=getattr(order_data, "payment_status", None) or "unpaid",
+            payment_reference=(order_data.payment_reference or "").strip() or None,
             user_id=user_id
         )
 
@@ -249,6 +250,11 @@ class OrderService:
             await OrderService._validate_and_apply_voucher(order_data.voucher_code, session=session)
             new_order = OrderService._build_order_document(order_data, user_id)
             await new_order.insert(session=session)
+            method_lower = (new_order.payment_method or "").lower()
+            is_cod = any(term in method_lower for term in ["cod", "tiền mặt", "thu hộ"])
+            if not is_cod and not new_order.payment_reference:
+                new_order.payment_reference = f"KADY {str(new_order.id)[-6:].upper()}"
+                await new_order.save(session=session)
             return new_order
 
         result_order: Optional[Order] = None
@@ -284,7 +290,9 @@ class OrderService:
             query_conds = [
                 {"customer_name": {"$regex": re.escape(raw), "$options": "i"}},
                 {"customer_phone": {"$regex": re.escape(raw), "$options": "i"}},
-                {"tracking_code": {"$regex": re.escape(raw), "$options": "i"}}
+                {"tracking_code": {"$regex": re.escape(raw), "$options": "i"}},
+                {"payment_reference": {"$regex": re.escape(raw), "$options": "i"}},
+                {"transaction_id": {"$regex": re.escape(raw), "$options": "i"}}
             ]
             if clean:
                 query_conds.append({
@@ -486,9 +494,11 @@ class OrderService:
     @staticmethod
     async def update_payment_status(
         order_id: Any,
-        payment_status: str
+        payment_status: str,
+        transaction_id: Optional[str] = None,
+        payment_note: Optional[str] = None,
     ) -> Optional[Order]:
-        """Cập nhật trạng thái thanh toán đơn hàng (unpaid, paid, refunded)"""
+        """Cập nhật trạng thái đối soát thanh toán đơn hàng (unpaid, paid, refunded)"""
         order = await OrderService.get_order_by_id(str(order_id))
         if not order:
             return None
@@ -506,14 +516,20 @@ class OrderService:
             if is_cod and st in ["pending", "confirmed", "chờ duyệt", "chờ xác nhận", "đã xác nhận"]:
                 raise HTTPException(
                     status_code=400,
-                    detail="Đơn hàng Thu hộ (COD) chỉ có thể thu tiền khi đơn đang giao hoặc đã giao hàng thành công."
+                    detail="Đơn hàng Thu hộ (COD) chỉ có thể đối soát thu tiền khi đơn đang giao hoặc đã giao hàng thành công."
                 )
 
         order.payment_status = payment_status
         if payment_status == "paid":
             order.paid_at = datetime.utcnow()
+            if transaction_id is not None:
+                order.transaction_id = transaction_id.strip() or None
+            if payment_note is not None:
+                order.payment_note = payment_note.strip() or None
         elif payment_status == "unpaid":
             order.paid_at = None
+            order.transaction_id = None
+            order.payment_note = (payment_note.strip() or None) if payment_note is not None else None
 
         await order.save()
         try:

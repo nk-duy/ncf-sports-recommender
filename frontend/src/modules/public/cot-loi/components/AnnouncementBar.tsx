@@ -100,11 +100,10 @@ export default function AnnouncementBar() {
         <div className="overflow-hidden h-full flex items-center min-w-0 justify-center">
           {activeMsg.promoCode ? (
             <button
-              key={current}
               type="button"
               onClick={() => handleCopyPromo(activeMsg.promoCode!)}
               title={activeMsg.promoCode}
-              className="flex items-center gap-1.5 text-slate-100 hover:text-cyan-300 transition-colors animate-in fade-in duration-300 select-none min-w-0 cursor-pointer"
+              className="flex items-center gap-1.5 text-slate-100 hover:text-cyan-300 transition-colors select-none min-w-0 cursor-pointer"
             >
               <Icon size={13} className="shrink-0 text-cyan-400" />
               <span className="font-medium tracking-wide truncate">
@@ -127,9 +126,8 @@ export default function AnnouncementBar() {
             </button>
           ) : (
             <Link
-              key={current}
               href={activeMsg.link}
-              className="flex items-center gap-1.5 text-slate-100 hover:text-cyan-300 transition-colors animate-in fade-in duration-300 select-none min-w-0"
+              className="flex items-center gap-1.5 text-slate-100 hover:text-cyan-300 transition-colors select-none min-w-0"
             >
               <Icon size={13} className="shrink-0 text-cyan-400" />
               <span className="font-medium tracking-wide truncate">

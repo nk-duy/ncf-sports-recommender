@@ -46,7 +46,7 @@ export default function Header() {
       {/* Thanh thông báo trên cùng (cuộn theo trang để sticky header luôn gọn gàng) */}
       <AnnouncementBar />
 
-      <header className="bg-white/95 backdrop-blur-md sticky top-0 z-50 text-gray-900 shadow-2xs border-b border-gray-200/80">
+      <header className="bg-white sticky top-0 z-50 text-gray-900 shadow-2xs border-b border-gray-200/80">
         {/* Main Header Bar */}
         <div className="w-full mx-auto px-3 sm:px-6 lg:px-12 xl:px-16">
           {/* DESKTOP (md:flex): Gọn 56px trên một hàng ngang */}
@@ -130,7 +130,7 @@ export default function Header() {
                     : 'text-red-600 border-transparent hover:text-red-500'
                 }`}
               >
-                <span className="w-1.5 h-1.5 rounded-full bg-red-600 animate-pulse"></span>
+                <span className="w-1.5 h-1.5 rounded-full bg-red-600"></span>
                 {t('nav.sale')}
               </Link>
               <Link

@@ -12,7 +12,7 @@ interface OrderDetailModalProps {
   formatPrice: (price: number) => string;
   formatDate: (dateStr?: string) => string;
   getStatusBadge: (status: string) => React.ReactNode;
-  handleUpdatePaymentStatus?: (id: string, paymentStatus: string) => void;
+  onOpenPaymentModal?: (order: OrderItem) => void;
   onOpenRejectModal: (order: OrderItem) => void;
   onOpenShippingModal: (order: OrderItem) => void;
   onPrintInvoice: (order: OrderItem) => void;
@@ -24,7 +24,7 @@ export default function OrderDetailModal({
   formatPrice,
   formatDate,
   getStatusBadge,
-  handleUpdatePaymentStatus,
+  onOpenPaymentModal,
   onOpenRejectModal,
   onOpenShippingModal,
   onPrintInvoice,
@@ -78,7 +78,7 @@ export default function OrderDetailModal({
           <OrderDetailCustomerInfo
             order={order}
             formatDate={formatDate}
-            handleUpdatePaymentStatus={handleUpdatePaymentStatus}
+            onOpenPaymentModal={onOpenPaymentModal}
           />
 
           <OrderDetailItemsSection order={order} formatPrice={formatPrice} />

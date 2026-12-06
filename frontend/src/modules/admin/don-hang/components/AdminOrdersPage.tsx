@@ -10,6 +10,7 @@ import OrderCardGrid from './OrderCardGrid';
 import OrderTable from './OrderTable';
 import OrderDetailModal from './OrderDetailModal';
 import RejectOrderModal from './RejectOrderModal';
+import PaymentReconcileModal from './PaymentReconcileModal';
 import { useAdminOrders } from '../hooks/useAdminOrders';
 import {
   formatOrderDate,
@@ -42,6 +43,8 @@ export default function AdminOrdersPage() {
     setShippingModalOrder,
     rejectModalOrder,
     setRejectModalOrder,
+    paymentReconcileOrder,
+    setPaymentReconcileOrder,
     selectedRejectPreset,
     setSelectedRejectPreset,
     customRejectReason,
@@ -118,7 +121,7 @@ export default function AdminOrdersPage() {
               setSelectedOrder={setSelectedOrder}
               handlePrintInvoice={handlePrintInvoice}
               handleUpdateStatus={handleUpdateStatus}
-              handleUpdatePaymentStatus={handleUpdatePaymentStatus}
+              onOpenPaymentModal={setPaymentReconcileOrder}
               setShippingModalOrder={setShippingModalOrder}
               setRejectModalOrder={setRejectModalOrder}
               setSelectedRejectPreset={setSelectedRejectPreset}
@@ -135,7 +138,7 @@ export default function AdminOrdersPage() {
               copyToClipboard={copyToClipboard}
               copiedId={copiedId}
               handleUpdateStatus={handleUpdateStatus}
-              handleUpdatePaymentStatus={handleUpdatePaymentStatus}
+              onOpenPaymentModal={setPaymentReconcileOrder}
               setShippingModalOrder={setShippingModalOrder}
               setSelectedOrder={setSelectedOrder}
               handlePrintInvoice={handlePrintInvoice}
@@ -175,7 +178,7 @@ export default function AdminOrdersPage() {
         formatPrice={formatOrderPrice}
         formatDate={formatOrderDate}
         getStatusBadge={renderOrderStatusBadge}
-        handleUpdatePaymentStatus={handleUpdatePaymentStatus}
+        onOpenPaymentModal={setPaymentReconcileOrder}
         onOpenRejectModal={(order) => {
           setRejectModalOrder(order);
           setSelectedRejectPreset('Hết hàng tồn kho / Tạm ngừng kinh doanh mẫu');
@@ -202,6 +205,15 @@ export default function AdminOrdersPage() {
         order={shippingModalOrder}
         onClose={() => setShippingModalOrder(null)}
         onConfirm={confirmShippingOrder}
+      />
+
+      {/* 8. Payment Reconciliation Modal */}
+      <PaymentReconcileModal
+        order={paymentReconcileOrder}
+        onClose={() => setPaymentReconcileOrder(null)}
+        formatPrice={formatOrderPrice}
+        formatDate={formatOrderDate}
+        onConfirmPayment={handleUpdatePaymentStatus}
       />
     </div>
   );

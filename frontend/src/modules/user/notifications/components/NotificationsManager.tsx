@@ -40,7 +40,7 @@ export default function NotificationsManager() {
     { key: "all", label: "Tất cả", count: notifications.length },
     { key: "order", label: "Đơn hàng", count: notifications.filter((n) => n.type === "order").length },
     { key: "promotion", label: "Ưu đãi & Voucher", count: notifications.filter((n) => n.type === "promotion").length },
-    { key: "ai_recommend", label: "Gợi ý AI", count: notifications.filter((n) => n.type === "ai_recommend").length },
+    { key: "ai_recommend", label: "Gợi ý thông minh", count: notifications.filter((n) => n.type === "ai_recommend").length },
     { key: "admin_message", label: "Thông báo hệ thống", count: notifications.filter((n) => n.type === "admin_message").length },
   ];
 

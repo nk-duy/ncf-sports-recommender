@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import ProductCard, { type Product } from '@/modules/public/san-pham/components/ProductCard';
 import AiXRayToggle from '@/shared/components/AiXRayToggle';
+import { useLanguage } from '@/shared/context/LanguageContext';
 import { resolveApiBaseUrl } from '@/shared/lib/apiUrl';
 import { Package } from 'lucide-react';
 import type { RawRecommendationItem } from '../types';
@@ -14,6 +15,7 @@ interface ProductRecommendationsProps {
 }
 
 export default function ProductRecommendations({ productId, sportType }: ProductRecommendationsProps) {
+  const { t, translateSport } = useLanguage();
   const [recommendations, setRecommendations] = useState<Product[]>([]);
   const [loadingRecs, setLoadingRecs] = useState(true);
   const [impressionId, setImpressionId] = useState<string>('');
@@ -125,12 +127,12 @@ export default function ProductRecommendations({ productId, sportType }: Product
             <svg className="w-5 h-5 sm:w-6 sm:h-6 text-red-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
             </svg>
-            Gợi ý dành riêng cho bạn
+            {t('product.recs.title')}
           </h2>
           <p className="text-xs sm:text-sm text-gray-500 mt-1">
             {sportType
-              ? `Các sản phẩm phù hợp và tương thích nhất với bộ môn ${sportType}`
-              : 'Sản phẩm phù hợp với sở thích và xu hướng mua sắm của bạn'}
+              ? t('product.recs.subtitle_sport').replace('{sport}', translateSport(sportType))
+              : t('product.recs.subtitle_default')}
           </p>
         </div>
         <div className="shrink-0 self-start sm:self-auto">
@@ -157,8 +159,8 @@ export default function ProductRecommendations({ productId, sportType }: Product
             <div className="w-10 h-10 rounded-full bg-slate-100 text-slate-500 flex items-center justify-center mx-auto mb-1">
               <Package size={20} />
             </div>
-            <p className="text-sm font-semibold text-gray-700">Chưa có gợi ý phù hợp vào lúc này</p>
-            <p className="text-xs text-gray-500">Hãy xem thêm sản phẩm để nhận gợi ý phù hợp hơn.</p>
+            <p className="text-sm font-semibold text-gray-700">{t('product.recs.empty_title')}</p>
+            <p className="text-xs text-gray-500">{t('product.recs.empty_desc')}</p>
           </div>
         )}
       </div>

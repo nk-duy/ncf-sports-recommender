@@ -3,8 +3,10 @@ from fastapi.security import OAuth2PasswordRequestForm
 from app.schemas.user import (
     UserCreate, UserResponse, UserUpdate, Token, SocialLoginRequest,
     ForgotPasswordRequest, ChangePasswordRequest,
-    SendOtpRequest, SendOtpResponse, VerifyOtpRequest
+    SendOtpRequest, SendOtpResponse, VerifyOtpRequest,
+    GoogleOAuthRequest, GoogleConfigResponse,
 )
+from app.core.config import settings
 from app.services.auth_service import auth_service
 from app.services.email_service import email_service
 from app.api.deps import get_current_active_user
@@ -72,6 +74,36 @@ async def update_users_me(
     """Cập nhật thông tin hồ sơ và sở thích thể thao của người dùng hiện tại"""
     updated_user = await auth_service.update_user_profile(current_user, user_update)
     return await auth_service.to_user_response(updated_user)
+
+@router.get("/google-config", response_model=GoogleConfigResponse)
+async def get_google_oauth_config():
+    """Trả về Google OAuth Client ID công khai nếu đã được cấu hình ở Backend."""
+    client_id = (settings.GOOGLE_CLIENT_ID or "").strip()
+    return {"enabled": bool(client_id), "client_id": client_id}
+
+
+@router.post("/google-oauth", response_model=Token)
+@limiter.limit("10/minute")
+async def google_oauth_login(
+    request: Request,
+    req: GoogleOAuthRequest,
+    background_tasks: BackgroundTasks,
+):
+    """Đăng nhập / đăng ký bằng Google OAuth 2.0 thật (xác thực ID Token hoặc Access Token với Google)."""
+    user, access_token, is_new_user = await auth_service.login_with_google_oauth(
+        credential=req.credential,
+        access_token=req.access_token,
+        interested_sports=req.interested_sports,
+    )
+    if is_new_user:
+        background_tasks.add_task(
+            email_service.send_welcome_email,
+            user.email,
+            user.full_name,
+            user.interested_sports,
+        )
+    return {"access_token": access_token, "token_type": "bearer"}
+
 
 @router.post("/social-login", response_model=Token)
 @router.post("/google", response_model=Token)

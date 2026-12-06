@@ -32,14 +32,9 @@ export default function ChatbotHeader({
             <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-emerald-400 ring-2 ring-slate-900" />
           </div>
           <div className="min-w-0">
-            <div className="flex items-center gap-1.5">
-              <h3 className="text-sm font-bold text-white truncate leading-tight">
-                {t('chatbot.title')}
-              </h3>
-              <span className="px-1.5 py-0.5 rounded-full text-[9.5px] font-bold uppercase tracking-wider bg-amber-400/20 text-amber-300 border border-amber-400/40 shrink-0 leading-none">
-                NCF 32D
-              </span>
-            </div>
+            <h3 className="text-sm font-bold text-white truncate leading-tight">
+              {t('chatbot.title')}
+            </h3>
             <p className="text-[11px] text-slate-300 leading-tight mt-0.5 whitespace-nowrap">
               {t('chatbot.subtitle')}
             </p>

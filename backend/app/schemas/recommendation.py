@@ -40,3 +40,4 @@ class TrackClickRequest(BaseModel):
     impression_id: str = ""
     product_id: str = ""
     user_id: Optional[str] = None
+

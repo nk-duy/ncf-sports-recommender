@@ -23,20 +23,65 @@ export const WOMEN_CLOTHING_ROWS = [
 export function calculateClothingSize(
   gender: 'nam' | 'nu',
   height: number,
-  weight: number
+  weight: number,
+  lang: 'vi' | 'en' = 'vi'
 ): { size: string; note: string } {
   // Đơn giản hóa theo chuẩn phom thể thao Việt Nam
   if (gender === 'nam') {
-    if (weight < 55 && height < 165) return { size: 'S', note: 'Ôm vừa vặn người' };
-    if (weight <= 65 && height <= 172) return { size: 'M', note: 'Chuẩn dáng thể thao' };
-    if (weight <= 75 && height <= 178) return { size: 'L', note: 'Thoải mái vận động' };
-    if (weight <= 85) return { size: 'XL', note: 'Rộng rãi thoáng khí' };
-    return { size: 'XXL', note: 'Phù hợp người tập thể hình/vóc dáng to lớn' };
+    if (weight < 55 && height < 165) {
+      return {
+        size: 'S',
+        note: lang === 'en' ? 'Snug, athletic fit' : 'Ôm vừa vặn người',
+      };
+    }
+    if (weight <= 65 && height <= 172) {
+      return {
+        size: 'M',
+        note: lang === 'en' ? 'Standard athletic fit' : 'Chuẩn dáng thể thao',
+      };
+    }
+    if (weight <= 75 && height <= 178) {
+      return {
+        size: 'L',
+        note: lang === 'en' ? 'Comfortable for active movement' : 'Thoải mái vận động',
+      };
+    }
+    if (weight <= 85) {
+      return {
+        size: 'XL',
+        note: lang === 'en' ? 'Relaxed, breathable fit' : 'Rộng rãi thoáng khí',
+      };
+    }
+    return {
+      size: 'XXL',
+      note:
+        lang === 'en'
+          ? 'Suitable for bodybuilding or broader builds'
+          : 'Phù hợp người tập thể hình/vóc dáng to lớn',
+    };
   }
-  if (weight < 48 && height < 158) return { size: 'S', note: 'Tôn dáng thon gọn' };
-  if (weight <= 55 && height <= 165) return { size: 'M', note: 'Chuẩn dáng nữ' };
-  if (weight <= 62 && height <= 170) return { size: 'L', note: 'Thoải mái vận động' };
-  return { size: 'XL', note: 'Rộng rãi dễ chịu' };
+  if (weight < 48 && height < 158) {
+    return {
+      size: 'S',
+      note: lang === 'en' ? 'Slim, contoured fit' : 'Tôn dáng thon gọn',
+    };
+  }
+  if (weight <= 55 && height <= 165) {
+    return {
+      size: 'M',
+      note: lang === 'en' ? 'Standard women’s fit' : 'Chuẩn dáng nữ',
+    };
+  }
+  if (weight <= 62 && height <= 170) {
+    return {
+      size: 'L',
+      note: lang === 'en' ? 'Comfortable for active movement' : 'Thoải mái vận động',
+    };
+  }
+  return {
+    size: 'XL',
+    note: lang === 'en' ? 'Relaxed, easygoing fit' : 'Rộng rãi dễ chịu',
+  };
 }
 
 export function calculateShoeSize(cm: number): { eu: string; us: string; uk: string } {

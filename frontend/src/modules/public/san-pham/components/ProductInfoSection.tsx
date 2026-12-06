@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { notifications } from '@mantine/notifications';
+import { useLanguage } from '@/shared/context/LanguageContext';
 import { useCartStore, cartKey } from '@/shared/store/cartStore';
 import { resolveApiBaseUrl } from '@/shared/lib/apiUrl';
 import { useCheckoutStore } from '@/shared/store/checkoutStore';
@@ -32,6 +33,7 @@ export default function ProductInfoSection({
   onSelectSize: externalOnSelectSize,
 }: ProductInfoSectionProps) {
   const router = useRouter();
+  const { t, translateColor, translateSize } = useLanguage();
 
   const [quantity, setQuantity] = useState(1);
   // Không chọn sẵn màu sắc và kích cỡ, để người dùng chủ động lựa chọn
@@ -108,7 +110,9 @@ export default function ProductInfoSection({
       discount_percent: product.discount_percent,
     });
 
-    setWishlistToast(isAdded ? 'Đã thêm vào danh sách yêu thích!' : 'Đã xóa khỏi danh sách yêu thích!');
+    setWishlistToast(
+      isAdded ? t('product.msg.wishlist_added') : t('product.msg.wishlist_removed')
+    );
     setTimeout(() => setWishlistToast(''), 3000);
   };
 
@@ -135,28 +139,28 @@ export default function ProductInfoSection({
 
   const validateSelection = (): boolean => {
     if (hasColors && !selectedColor) {
-      setErrorMsg('Vui lòng chọn Màu sắc!');
+      setErrorMsg(t('product.err.select_color'));
       notifications.show({
-        title: 'Chưa chọn màu sắc',
-        message: 'Vui lòng chọn Màu sắc sản phẩm!',
+        title: t('product.err.select_color_title'),
+        message: t('product.err.select_color_msg'),
         color: 'orange',
       });
       return false;
     }
     if (availableSizes.length > 0 && !selectedSize) {
-      setErrorMsg('Vui lòng chọn Kích cỡ!');
+      setErrorMsg(t('product.err.select_size'));
       notifications.show({
-        title: 'Chưa chọn kích cỡ',
-        message: 'Vui lòng chọn Kích cỡ / Size sản phẩm!',
+        title: t('product.err.select_size_title'),
+        message: t('product.err.select_size_msg'),
         color: 'orange',
       });
       return false;
     }
     if (effectiveStock <= 0) {
-      setErrorMsg('Phân loại màu và kích cỡ này hiện đã hết hàng!');
+      setErrorMsg(t('product.err.out_of_stock'));
       notifications.show({
-        title: 'Hết hàng',
-        message: 'Phân loại này hiện đã hết hàng, vui lòng chọn phân loại khác!',
+        title: t('product.err.out_of_stock_title'),
+        message: t('product.err.out_of_stock_msg'),
         color: 'red',
       });
       return false;
@@ -173,14 +177,27 @@ export default function ProductInfoSection({
 
     if (sameVariantInCart + safeQuantity > effectiveStock) {
       const remainingVariant = Math.max(0, effectiveStock - sameVariantInCart);
+      const displayVariant = [
+        selectedSize ? translateSize(selectedSize) : '',
+        selectedColor ? translateColor(selectedColor) : '',
+      ]
+        .filter(Boolean)
+        .join(' · ');
       setErrorMsg(
         remainingVariant > 0
-          ? `Phân loại này chỉ có thể thêm tối đa ${remainingVariant} sản phẩm nữa (bạn đã có ${sameVariantInCart} trong giỏ).`
-          : `Bạn đã có tối đa ${sameVariantInCart} sản phẩm phân loại này trong giỏ hàng (tồn kho: ${effectiveStock}).`
+          ? t('product.err.variant_stock_more')
+              .replace('{rem}', String(remainingVariant))
+              .replace('{inCart}', String(sameVariantInCart))
+          : t('product.err.variant_stock_max')
+              .replace('{inCart}', String(sameVariantInCart))
+              .replace('{stock}', String(effectiveStock))
       );
       notifications.show({
-        title: 'Vượt quá tồn kho phân loại',
-        message: `Phân loại ${selectedSize}${selectedColor ? ` · ${selectedColor}` : ''} chỉ còn ${effectiveStock} sản phẩm (bạn đã có ${sameVariantInCart} trong giỏ).`,
+        title: t('product.err.variant_stock_title'),
+        message: t('product.err.variant_stock_toast')
+          .replace('{variant}', displayVariant)
+          .replace('{stock}', String(effectiveStock))
+          .replace('{inCart}', String(sameVariantInCart)),
         color: 'orange',
       });
       return false;
@@ -190,12 +207,16 @@ export default function ProductInfoSection({
       const remainingTotal = Math.max(0, productStock - totalSameProductInCart);
       setErrorMsg(
         remainingTotal > 0
-          ? `Sản phẩm này chỉ có thể mua thêm tối đa ${remainingTotal} chiếc (tổng các phân loại trong giỏ đã là ${totalSameProductInCart}).`
-          : `Tổng số lượng sản phẩm này trong giỏ đã đạt mức tối đa tồn kho (${productStock} chiếc).`
+          ? t('product.err.total_stock_more')
+              .replace('{rem}', String(remainingTotal))
+              .replace('{inCart}', String(totalSameProductInCart))
+          : t('product.err.total_stock_max').replace('{stock}', String(productStock))
       );
       notifications.show({
-        title: 'Vượt quá tổng tồn kho sản phẩm',
-        message: `Tổng tồn kho của sản phẩm chỉ còn ${productStock} chiếc (giỏ hàng đã có ${totalSameProductInCart} chiếc ở các phân loại khác).`,
+        title: t('product.err.total_stock_title'),
+        message: t('product.err.total_stock_toast')
+          .replace('{stock}', String(productStock))
+          .replace('{inCart}', String(totalSameProductInCart)),
         color: 'orange',
       });
       return false;
@@ -269,7 +290,7 @@ export default function ProductInfoSection({
             setQuantity(safeQuantity + 1);
             setErrorMsg('');
           } else {
-            setErrorMsg(`Rất tiếc, phân loại này chỉ còn ${effectiveStock} sản phẩm trong kho!`);
+            setErrorMsg(t('product.err.increment_max').replace('{stock}', String(effectiveStock)));
           }
         }}
         errorMsg={errorMsg}

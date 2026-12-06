@@ -15,6 +15,7 @@ import {
   normalizeProductVariants,
 } from '../utils/normalizeProductVariants';
 import { resolveApiBaseUrl } from '@/shared/lib/apiUrl';
+import { useLanguage } from '@/shared/context/LanguageContext';
 import type { ProductDetail } from '../types';
 
 interface ProductDetailViewProps {
@@ -22,6 +23,7 @@ interface ProductDetailViewProps {
 }
 
 export default function ProductDetailView({ id }: ProductDetailViewProps) {
+  const { t, translateSport, translateProductType, translateCategory } = useLanguage();
   const [product, setProduct] = useState<ProductDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [errorState, setErrorState] = useState<'not_found' | 'network' | null>(null);
@@ -87,7 +89,7 @@ export default function ProductDetailView({ id }: ProductDetailViewProps) {
   if (loading) {
     return (
       <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-        <p className="text-gray-500 font-medium">Đang tải dữ liệu sản phẩm...</p>
+        <p className="text-gray-500 font-medium">{t('product.loading')}</p>
       </div>
     );
   }
@@ -98,13 +100,13 @@ export default function ProductDetailView({ id }: ProductDetailViewProps) {
         <div className="max-w-md w-full bg-white rounded-2xl border border-slate-200 p-8 text-center shadow-sm space-y-4">
           <h2 className="text-lg font-bold text-slate-900">
             {errorState === 'not_found'
-              ? 'Không tìm thấy sản phẩm'
-              : 'Không thể tải dữ liệu sản phẩm'}
+              ? t('product.not_found_title')
+              : t('product.error_title')}
           </h2>
           <p className="text-sm text-slate-500 leading-relaxed">
             {errorState === 'not_found'
-              ? 'Sản phẩm bạn tìm kiếm có thể đã ngừng kinh doanh hoặc đường dẫn không tồn tại.'
-              : 'Không thể kết nối đến máy chủ KADY Sports. Vui lòng kiểm tra kết nối và thử lại.'}
+              ? t('product.not_found_desc')
+              : t('product.error_desc')}
           </p>
           <div className="flex items-center justify-center gap-3 pt-1">
             {errorState !== 'not_found' && (
@@ -113,14 +115,14 @@ export default function ProductDetailView({ id }: ProductDetailViewProps) {
                 onClick={() => void loadProduct()}
                 className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold transition cursor-pointer"
               >
-                Thử lại
+                {t('product.retry')}
               </button>
             )}
             <Link
               href="/san-pham"
               className="px-5 py-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-sm font-semibold transition"
             >
-              Về cửa hàng
+              {t('product.back_to_shop')}
             </Link>
           </div>
         </div>
@@ -128,7 +130,13 @@ export default function ProductDetailView({ id }: ProductDetailViewProps) {
     );
   }
 
-  const breadcrumbItems = buildProductBreadcrumbs(product);
+  const breadcrumbItems = buildProductBreadcrumbs(product, {
+    homeLabel: t('product.breadcrumb_home'),
+    productsLabel: t('product.breadcrumb_products'),
+    translateSport,
+    translateProductType,
+    translateCategory,
+  });
 
   return (
     <div className="bg-gray-50 min-h-screen pb-16 overflow-x-hidden">
@@ -146,9 +154,9 @@ export default function ProductDetailView({ id }: ProductDetailViewProps) {
 
         {product.is_active === false && (
           <div className="mt-2 px-4 py-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-sm font-medium flex items-center justify-between gap-3 flex-wrap">
-            <span>Sản phẩm này hiện đã ngừng kinh doanh. Bạn vẫn có thể xem lại thông tin chi tiết cho các đơn hàng trước đây.</span>
+            <span>{t('product.discontinued_notice')}</span>
             <Link href="/san-pham" className="text-xs font-bold text-blue-700 hover:underline whitespace-nowrap">
-              Xem sản phẩm tương tự →
+              {t('product.view_similar')}
             </Link>
           </div>
         )}

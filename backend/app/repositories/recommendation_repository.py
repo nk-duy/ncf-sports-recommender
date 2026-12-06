@@ -152,3 +152,4 @@ class RecommendationRepository:
 
 
 recommendation_repository = RecommendationRepository()
+

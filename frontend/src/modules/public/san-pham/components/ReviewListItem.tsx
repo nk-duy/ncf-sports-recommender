@@ -1,5 +1,6 @@
 'use client';
 
+import { useLanguage } from '@/shared/context/LanguageContext';
 import type { ReviewItem } from '../hooks/useProductReviews';
 
 const FALLBACK_AVATAR_URL =
@@ -12,7 +13,8 @@ interface ReviewListItemProps {
 }
 
 export default function ReviewListItem({ review }: ReviewListItemProps) {
-  const displayName = review.user_name || 'Khách hàng KADY';
+  const { language, t, translateColor, translateSize } = useLanguage();
+  const displayName = review.user_name || t('product.reviews.default_user');
   const avatarChar = displayName.charAt(0).toUpperCase();
 
   return (
@@ -39,12 +41,12 @@ export default function ReviewListItem({ review }: ReviewListItemProps) {
             <h4 className="font-bold text-gray-900 text-base">{displayName}</h4>
             {review.verified_purchase && (
               <span className="bg-green-100 text-green-700 text-xs font-semibold px-2 py-0.5 rounded-full flex items-center gap-1">
-                ✓ Đã mua hàng
+                {t('product.reviews.verified_buyer')}
               </span>
             )}
           </div>
           <span className="text-xs text-gray-400">
-            {new Date(review.timestamp).toLocaleDateString('vi-VN')}
+            {new Date(review.timestamp).toLocaleDateString(language === 'en' ? 'en-US' : 'vi-VN')}
           </span>
         </div>
 
@@ -63,8 +65,9 @@ export default function ReviewListItem({ review }: ReviewListItemProps) {
 
         {(review.size_bought || review.color_bought) && (
           <p className="text-xs text-gray-400 mb-2">
-            Phân loại: {review.size_bought ? `Size ${review.size_bought}` : ''}{' '}
-            {review.color_bought ? `| ${review.color_bought}` : ''}
+            {t('product.reviews.variant_prefix')}{' '}
+            {review.size_bought ? `Size ${translateSize(review.size_bought)}` : ''}{' '}
+            {review.color_bought ? `| ${translateColor(review.color_bought)}` : ''}
           </p>
         )}
 
@@ -77,7 +80,7 @@ export default function ReviewListItem({ review }: ReviewListItemProps) {
               <img
                 key={i}
                 src={img}
-                alt="Ảnh nhận xét"
+                alt={t('product.reviews.photo_alt')}
                 className="w-20 h-20 object-cover rounded-lg border border-gray-200 hover:scale-105 transition-transform cursor-pointer"
                 onError={(e) => {
                   e.currentTarget.onerror = null;

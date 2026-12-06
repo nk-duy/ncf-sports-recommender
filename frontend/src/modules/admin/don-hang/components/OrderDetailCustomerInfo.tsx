@@ -7,13 +7,13 @@ import { getPaymentActionRule } from '../utils/orderHelpers';
 interface OrderDetailCustomerInfoProps {
   order: OrderItem;
   formatDate: (dateStr?: string) => string;
-  handleUpdatePaymentStatus?: (id: string, paymentStatus: string) => void;
+  onOpenPaymentModal?: (order: OrderItem) => void;
 }
 
 export default function OrderDetailCustomerInfo({
   order,
   formatDate,
-  handleUpdatePaymentStatus,
+  onOpenPaymentModal,
 }: OrderDetailCustomerInfoProps) {
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 gap-6 bg-blue-50/50 p-5 rounded-xl border border-blue-100">
@@ -71,6 +71,27 @@ export default function OrderDetailCustomerInfo({
               )}
             </div>
 
+            {order.payment_reference && (
+              <p className="flex text-xs text-gray-500">
+                <span className="w-24 shrink-0">Nội dung CK:</span>
+                <span className="font-mono font-bold text-emerald-700">{order.payment_reference}</span>
+              </p>
+            )}
+
+            {order.transaction_id && (
+              <p className="flex text-xs text-gray-500">
+                <span className="w-24 shrink-0">Mã GD/ĐS:</span>
+                <span className="font-mono font-bold text-blue-700">{order.transaction_id}</span>
+              </p>
+            )}
+
+            {order.payment_note && (
+              <p className="flex text-xs text-gray-500">
+                <span className="w-24 shrink-0">Ghi chú:</span>
+                <span className="font-medium text-gray-700">{order.payment_note}</span>
+              </p>
+            )}
+
             {order.paid_at && (
               <p className="flex text-xs text-gray-500">
                 <span className="w-24 shrink-0">Ngày thu tiền:</span>
@@ -78,15 +99,15 @@ export default function OrderDetailCustomerInfo({
               </p>
             )}
 
-            {handleUpdatePaymentStatus && (
+            {onOpenPaymentModal && (
               <div className="pt-1 flex items-center justify-end">
                 {order.payment_status === 'paid' ? (
                   <button
                     type="button"
-                    onClick={() => handleUpdatePaymentStatus(order._id, 'unpaid')}
-                    className="text-xs text-gray-500 hover:text-amber-700 underline font-medium cursor-pointer"
+                    onClick={() => onOpenPaymentModal(order)}
+                    className="text-xs text-blue-600 hover:text-amber-700 underline font-semibold cursor-pointer"
                   >
-                    Chuyển về Chưa thu tiền
+                    Xem đối soát / Hoàn tác
                   </button>
                 ) : (() => {
                   const rule = getPaymentActionRule(order);
@@ -100,18 +121,18 @@ export default function OrderDetailCustomerInfo({
                         title={rule.tooltipReason}
                       >
                         <CheckCircle2 size={13} className="text-gray-400" />
-                        <span>Xác nhận Đã nhận tiền (Thu tiền)</span>
+                        <span>{rule.actionLabel}</span>
                       </button>
                     );
                   }
                   return (
                     <button
                       type="button"
-                      onClick={() => handleUpdatePaymentStatus(order._id, 'paid')}
+                      onClick={() => onOpenPaymentModal(order)}
                       className="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-lg text-xs flex items-center gap-1.5 shadow-2xs transition cursor-pointer"
                     >
                       <CheckCircle2 size={13} />
-                      <span>Xác nhận Đã nhận tiền (Thu tiền)</span>
+                      <span>{rule.actionLabel}</span>
                     </button>
                   );
                 })()}

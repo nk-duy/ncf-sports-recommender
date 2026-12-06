@@ -31,6 +31,9 @@ class Order(Document):
     shipping_method: str | None = None
     payment_status: str = "unpaid"  # "unpaid", "paid", "refunded"
     paid_at: datetime | None = None
+    payment_reference: str | None = None
+    transaction_id: str | None = None
+    payment_note: str | None = None
     user_id: str | None = None
     is_reviewed: bool = False
     created_at: datetime = Field(default_factory=datetime.utcnow)

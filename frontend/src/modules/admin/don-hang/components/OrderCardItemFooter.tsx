@@ -10,7 +10,7 @@ interface OrderCardItemFooterProps {
   setSelectedOrder: (order: OrderItem) => void;
   handlePrintInvoice: (order: OrderItem) => void;
   handleUpdateStatus: (id: string, status: string) => void;
-  handleUpdatePaymentStatus?: (id: string, paymentStatus: string) => void;
+  onOpenPaymentModal?: (order: OrderItem) => void;
   setShippingModalOrder: (order: OrderItem) => void;
   setRejectModalOrder: (order: OrderItem) => void;
   setSelectedRejectPreset: (preset: string) => void;
@@ -23,7 +23,7 @@ export default function OrderCardItemFooter({
   setSelectedOrder,
   handlePrintInvoice,
   handleUpdateStatus,
-  handleUpdatePaymentStatus,
+  onOpenPaymentModal,
   setShippingModalOrder,
   setRejectModalOrder,
   setSelectedRejectPreset,
@@ -51,14 +51,14 @@ export default function OrderCardItemFooter({
           <span className="hidden sm:inline">In</span>
         </button>
 
-        {/* Quick Payment Action Button */}
-        {handleUpdatePaymentStatus &&
+        {/* Quick Payment Reconciliation Button (opens verification modal) */}
+        {onOpenPaymentModal &&
           (order.payment_status === 'paid' ? (
             <button
               type="button"
-              onClick={() => handleUpdatePaymentStatus(order._id, 'unpaid')}
-              className="py-1.5 px-2 bg-emerald-50 hover:bg-amber-50 text-emerald-700 hover:text-amber-800 border border-emerald-200 font-bold rounded-lg text-xs flex items-center justify-center gap-1 transition shadow-2xs cursor-pointer"
-              title="Đã thanh toán (Bấm để chuyển về Chưa thu tiền)"
+              onClick={() => onOpenPaymentModal(order)}
+              className="py-1.5 px-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 font-bold rounded-lg text-xs flex items-center justify-center gap-1 transition shadow-2xs cursor-pointer"
+              title="Đã đối soát thanh toán (Bấm để xem chi tiết hoặc hoàn tác)"
             >
               <CheckCircle2 size={13} className="text-emerald-600" />
               <span className="hidden sm:inline">Đã thu</span>
@@ -71,23 +71,23 @@ export default function OrderCardItemFooter({
                 <button
                   type="button"
                   disabled
-                  className="py-1.5 px-2.5 bg-gray-100 text-gray-400 border border-gray-200 font-bold rounded-lg text-xs flex items-center justify-center gap-1 opacity-50 cursor-not-allowed"
+                  className="py-1.5 px-2.5 bg-gray-100 text-gray-400 border border-gray-200 font-bold rounded-lg text-xs flex items-center justify-center gap-1 opacity-50 cursor-not-allowed whitespace-nowrap"
                   title={rule.tooltipReason}
                 >
                   <CheckCircle2 size={13} className="text-gray-400" />
-                  <span>Thu tiền</span>
+                  <span>{rule.actionLabel}</span>
                 </button>
               );
             }
             return (
               <button
                 type="button"
-                onClick={() => handleUpdatePaymentStatus(order._id, 'paid')}
-                className="py-1.5 px-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-lg text-xs flex items-center justify-center gap-1 transition shadow-2xs cursor-pointer"
-                title="Xác nhận đã thu tiền đơn hàng"
+                onClick={() => onOpenPaymentModal(order)}
+                className="py-1.5 px-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-lg text-xs flex items-center justify-center gap-1 transition shadow-2xs cursor-pointer whitespace-nowrap"
+                title={rule.tooltipReason}
               >
                 <CheckCircle2 size={13} />
-                <span>Thu tiền</span>
+                <span>{rule.actionLabel}</span>
               </button>
             );
           })())}
@@ -158,11 +158,16 @@ export default function OrderCardItemFooter({
           </button>
         )}
 
-        {isDelivered && (
-          <div className="py-1 px-2 text-center text-xs font-bold text-emerald-700 bg-emerald-50/80 rounded-lg border border-emerald-200/60">
-            ✓ Đơn hàng đã hoàn tất
-          </div>
-        )}
+        {isDelivered &&
+          (order.payment_status === 'paid' ? (
+            <div className="py-1 px-2 text-center text-xs font-bold text-emerald-700 bg-emerald-50/80 rounded-lg border border-emerald-200/60">
+              ✓ Đơn hàng đã hoàn tất
+            </div>
+          ) : (
+            <div className="py-1 px-2 text-center text-xs font-bold text-amber-800 bg-amber-50/80 rounded-lg border border-amber-200/70">
+              ⏳ Đã giao • Chờ đối soát thu tiền
+            </div>
+          ))}
 
         {order.status === 'rejected' && (
           <div className="py-1 px-2 text-center text-xs font-bold text-rose-700 bg-rose-50/80 rounded-lg border border-rose-200/60">

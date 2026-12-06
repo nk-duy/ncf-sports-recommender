@@ -135,8 +135,13 @@ async def update_payment_status(
     payment_update: OrderPaymentStatusUpdate,
     current_admin: User = Depends(get_current_admin_user)
 ):
-    """Cập nhật trạng thái thanh toán (unpaid, paid, refunded) - Dành cho Quản trị viên"""
-    order = await order_service.update_payment_status(order_id, payment_update.payment_status)
+    """Cập nhật trạng thái đối soát thanh toán (unpaid, paid, refunded) - Dành cho Quản trị viên"""
+    order = await order_service.update_payment_status(
+        order_id,
+        payment_update.payment_status,
+        transaction_id=payment_update.transaction_id,
+        payment_note=payment_update.payment_note,
+    )
     if not order:
         raise HTTPException(status_code=404, detail="Đơn hàng không tồn tại hoặc mã đơn không hợp lệ")
 
@@ -144,5 +149,8 @@ async def update_payment_status(
         "status": "success",
         "order_id": str(order.id),
         "payment_status": order.payment_status,
-        "paid_at": order.paid_at
+        "paid_at": order.paid_at,
+        "payment_reference": order.payment_reference,
+        "transaction_id": order.transaction_id,
+        "payment_note": order.payment_note,
     }

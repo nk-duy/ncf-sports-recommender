@@ -1,5 +1,6 @@
 'use client';
 
+import { useLanguage } from '@/shared/context/LanguageContext';
 import { useProductReviews, ReviewItem } from '../hooks/useProductReviews';
 import ReviewsSummaryHeader from './ReviewsSummaryHeader';
 import ReviewListItem from './ReviewListItem';
@@ -16,6 +17,7 @@ interface ProductReviewsSectionProps {
 export default function ProductReviewsSection({
   productId,
 }: ProductReviewsSectionProps) {
+  const { t } = useLanguage();
   const {
     reviews,
     loading,
@@ -48,12 +50,12 @@ export default function ProductReviewsSection({
       {/* Danh sách các bài nhận xét thực tế */}
       <div className="divide-y divide-gray-100">
         {loading ? (
-          <div className="py-12 text-center text-gray-400">Đang tải đánh giá từ người dùng...</div>
+          <div className="py-12 text-center text-gray-400">{t('product.reviews.loading')}</div>
         ) : filteredReviews.length === 0 ? (
           <div className="py-12 text-center text-gray-500 font-medium">
             {reviews.length === 0
-              ? 'Sản phẩm này chưa có đánh giá nào. Hãy là người đầu tiên mua và để lại nhận xét!'
-              : 'Không có bài nhận xét nào phù hợp với bộ lọc đã chọn.'}
+              ? t('product.reviews.empty_list')
+              : t('product.reviews.empty_filtered')}
           </div>
         ) : (
           visibleReviews.map((rev) => <ReviewListItem key={rev.id} review={rev} />)
@@ -70,14 +72,19 @@ export default function ProductReviewsSection({
           >
             {isExpanded ? (
               <>
-                <span>Thu gọn đánh giá</span>
+                <span>{t('product.reviews.collapse')}</span>
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 15l7-7 7 7" />
                 </svg>
               </>
             ) : (
               <>
-                <span>Xem thêm {filteredReviews.length - 2} đánh giá khác</span>
+                <span>
+                  {t('product.reviews.show_more').replace(
+                    '{count}',
+                    String(filteredReviews.length - 2)
+                  )}
+                </span>
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
                 </svg>

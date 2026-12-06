@@ -125,7 +125,7 @@ export default function BrandLogos() {
             <Link
               key={`${brand.name}-${i}`}
               href={`/san-pham?brand=${encodeURIComponent(brand.name)}`}
-              title={`Xem tất cả sản phẩm của ${brand.name}`}
+              title={t('home.brands.view_brand', 'Xem tất cả sản phẩm của {brand}').replace('{brand}', brand.name)}
               className="group flex items-center justify-center px-4 py-2.5 rounded-xl border border-slate-100 bg-slate-50/70 hover:bg-white hover:border-blue-300 hover:shadow-md transition-all duration-300 shrink-0 cursor-pointer"
             >
               {brand.logo ? (

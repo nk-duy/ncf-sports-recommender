@@ -480,9 +480,9 @@ class VisualSearchService:
             final_score = round(fused_sim + sport_boost, 4)
 
             if is_same_sport:
-                reason = f"Tương đồng hình thái & màu sắc cùng bộ môn {p.sport_type} (Visual 512D + NCF 32D)"
+                reason = f"Kiểu dáng & màu sắc tương đồng cùng bộ môn {p.sport_type}"
             else:
-                reason = "Tương đồng hình thái, biên cạnh Sobel & màu sắc kết hợp NCF 32D"
+                reason = "Kiểu dáng, đường nét & màu sắc tương đồng với ảnh tìm kiếm"
 
             p.ai_explanation = {
                 "strategy": "visual_ncf_fusion",

@@ -7,6 +7,7 @@ import RegisterCredentialsFields, {
 } from './RegisterCredentialsFields';
 import SportPreferenceSelector from './SportPreferenceSelector';
 import GoogleOAuthDividerButton from './GoogleOAuthDividerButton';
+import { useGoogleOAuth } from '../hooks/useGoogleOAuth';
 
 interface RegisterFormProps {
   onSwitchToLogin: (prefilledUsername?: string) => void;
@@ -31,6 +32,24 @@ export default function RegisterForm({
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+
+  const {
+    googleLoading,
+    googleError,
+    clearGoogleError,
+    triggerGoogleOAuthPopup,
+  } = useGoogleOAuth();
+
+  const handleGoogleButtonClick = async () => {
+    setError('');
+    clearGoogleError();
+    const opened = await triggerGoogleOAuthPopup(selectedSports);
+    if (!opened) {
+      onSwitchToGoogle();
+    }
+  };
+
+  const displayError = error || googleError;
 
   const toggleSport = (sportId: string) => {
     setSelectedSports((prev) =>
@@ -141,14 +160,14 @@ export default function RegisterForm({
         </button>
       </p>
 
-      {error && (
+      {displayError && (
         <div className="mb-3 p-2.5 rounded-xl bg-red-50 border border-red-100 flex items-start gap-2 text-red-600 animate-in fade-in slide-in-from-top-2">
           <div className="shrink-0">
             <svg className="h-4 w-4 text-red-500 mt-0.5" viewBox="0 0 20 20" fill="currentColor">
               <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clipRule="evenodd" />
             </svg>
           </div>
-          <p className="text-xs font-medium">{error}</p>
+          <p className="text-xs font-medium">{displayError}</p>
         </div>
       )}
 
@@ -186,9 +205,10 @@ export default function RegisterForm({
       </form>
 
       <GoogleOAuthDividerButton
-        onClick={onSwitchToGoogle}
+        onClick={() => void handleGoogleButtonClick()}
         marginClass="mt-3"
         buttonLabel="Tiếp tục với Google"
+        loading={googleLoading}
       />
     </>
   );

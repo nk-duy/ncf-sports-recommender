@@ -109,6 +109,7 @@ export function useCheckoutPage() {
           total_amount: finalTotal,
           voucher_code: appliedVoucher && discountAmount > 0 ? appliedVoucher.code : undefined,
           discount_amount: discountAmount,
+          payment_reference: payment_method === 'COD' ? undefined : transferContent,
         }),
       });
 

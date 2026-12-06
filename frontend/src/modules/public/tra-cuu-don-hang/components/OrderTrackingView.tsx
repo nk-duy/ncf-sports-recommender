@@ -5,20 +5,22 @@ import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { AlertCircle, HelpCircle, PackageSearch } from 'lucide-react';
 import Breadcrumb from '@/shared/components/Breadcrumb';
+import { useLanguage } from '@/shared/context/LanguageContext';
 import { useAuthStore } from '@/shared/store/authStore';
 import { getCustomerAuthHeaders } from '@/shared/lib/authHeader';
 import type { TrackedOrder } from '../types';
 import OrderTrackingForm from './OrderTrackingForm';
 import OrderDetailsCard from './OrderDetailsCard';
 
-const BREADCRUMB_ITEMS = [
-  { label: 'Trang chủ', href: '/' },
-  { label: 'Tra cứu đơn hàng' },
-];
-
 export default function OrderTrackingView() {
+  const { t } = useLanguage();
   const searchParams = useSearchParams();
   const { token, isAuthenticated } = useAuthStore();
+
+  const breadcrumbItems = [
+    { label: t('track.breadcrumb_home'), href: '/' },
+    { label: t('track.breadcrumb_current') },
+  ];
 
   const urlQueryCode = (
     searchParams?.get('code') ||
@@ -157,7 +159,7 @@ export default function OrderTrackingView() {
   return (
     <div className="bg-slate-50/70 min-h-screen py-8 sm:py-12">
       <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
-        <Breadcrumb items={BREADCRUMB_ITEMS} currentClassName="text-slate-900 font-medium not-italic" />
+        <Breadcrumb items={breadcrumbItems} currentClassName="text-slate-900 font-medium not-italic" />
 
         <div className="bg-white p-5 sm:p-6 lg:p-7 rounded-3xl border border-slate-200/80 shadow-xs mt-4 sm:mt-6">
           <div className="w-11 h-11 rounded-2xl bg-blue-50 text-blue-600 border border-blue-100 flex items-center justify-center mx-auto mb-3 shadow-2xs">
@@ -165,13 +167,13 @@ export default function OrderTrackingView() {
           </div>
 
           <h1 className="text-xl sm:text-2xl font-black text-slate-900 mb-1.5 text-center text-balance tracking-tight">
-            Kiểm tra trạng thái đơn hàng
+            {t('track.title')}
           </h1>
 
           <p className="text-xs sm:text-sm text-slate-500 text-center mb-6 text-pretty leading-relaxed max-w-md mx-auto">
-            Nhập mã đơn hàng của bạn vào bên dưới (ví dụ:{' '}
-            <strong className="font-mono text-slate-800 tabular-nums">#ORD-XXXXXX</strong>) để theo dõi tiến trình giao
-            hàng theo thời gian thực.
+            {t('track.subtitle_prefix')}{' '}
+            <strong className="font-mono text-slate-800 tabular-nums">#ORD-XXXXXX</strong>
+            {t('track.subtitle_suffix')}
           </p>
 
           <OrderTrackingForm
@@ -189,17 +191,18 @@ export default function OrderTrackingView() {
               <div className="w-12 h-12 rounded-2xl bg-amber-100 text-amber-600 flex items-center justify-center mx-auto mb-3">
                 <AlertCircle className="w-6 h-6" />
               </div>
-              <h3 className="text-base font-bold text-amber-900 mb-1">Không tìm thấy thông tin đơn hàng</h3>
+              <h3 className="text-base font-bold text-amber-900 mb-1">{t('track.not_found_title')}</h3>
               <p className="text-xs sm:text-sm text-amber-800/90 max-w-md mx-auto text-pretty leading-relaxed mb-4">
-                Hệ thống không tìm thấy đơn hàng nào khớp với mã{' '}
-                <strong className="font-mono text-amber-950 font-bold tabular-nums">&quot;{searchedCode}&quot;</strong>.
-                Vui lòng kiểm tra lại mã trên email xác nhận hoặc hóa đơn thanh toán của bạn.
+                {t('track.not_found_prefix')}{' '}
+                <strong className="font-mono text-amber-950 font-bold tabular-nums">&quot;{searchedCode}&quot;</strong>.{' '}
+                {t('track.not_found_suffix')}
               </p>
               <div className="inline-flex flex-wrap items-center justify-center gap-2 text-xs text-amber-800 bg-white/90 px-4 py-2 rounded-xl border border-amber-200/80 font-medium">
                 <HelpCircle size={14} className="text-amber-600" />
                 <span>
-                  Gợi ý: Mã đơn hàng chuẩn có định dạng{' '}
-                  <strong className="font-mono tabular-nums">#ORD-XXXXXX</strong> (6 ký tự cuối) hoặc mã ID 24 ký tự
+                  {t('track.not_found_hint_prefix')}{' '}
+                  <strong className="font-mono tabular-nums">#ORD-XXXXXX</strong>{' '}
+                  {t('track.not_found_hint_suffix')}
                 </span>
               </div>
             </div>
@@ -208,8 +211,8 @@ export default function OrderTrackingView() {
           {error === 'SERVER_ERROR' && (
             <div className="mt-8 p-6 bg-red-50/70 border border-red-200/80 rounded-2xl text-center text-xs sm:text-sm text-red-700">
               <AlertCircle className="w-5 h-5 mx-auto mb-2 text-red-600" />
-              <p className="font-bold">Lỗi kết nối đến máy chủ.</p>
-              <p className="text-slate-600 mt-1">Vui lòng kiểm tra kết nối mạng và thử lại sau giây lát.</p>
+              <p className="font-bold">{t('track.server_err_title')}</p>
+              <p className="text-slate-600 mt-1">{t('track.server_err_desc')}</p>
             </div>
           )}
 
@@ -222,8 +225,7 @@ export default function OrderTrackingView() {
           {!order && !error && recentOrders.length === 0 && (
             <div className="mt-8 pt-8 border-t border-slate-100 text-center">
               <p className="text-xs text-slate-400">
-                Chưa có tài khoản hoặc chưa đăng nhập? Bạn vẫn có thể tra cứu nhanh bất kỳ lúc nào bằng mã đơn được gửi
-                vào email sau khi thanh toán.
+                {t('track.guest_note')}
               </p>
             </div>
           )}

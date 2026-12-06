@@ -83,3 +83,18 @@ class VerifyOtpRequest(BaseModel):
     otp: str
     full_name: Optional[str] = None
     interested_sports: Optional[list[str]] = None
+
+
+class GoogleOAuthRequest(BaseModel):
+    """Payload xác thực đăng nhập Google thật bằng ID Token (credential) hoặc OAuth Access Token."""
+
+    credential: Optional[str] = None
+    access_token: Optional[str] = None
+    interested_sports: Optional[list[str]] = None
+
+
+class GoogleConfigResponse(BaseModel):
+    """Thông tin cấu hình Google OAuth công khai cho Frontend."""
+
+    enabled: bool
+    client_id: str = ""

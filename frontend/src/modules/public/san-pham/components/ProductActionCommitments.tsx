@@ -1,5 +1,7 @@
 'use client';
 
+import { useLanguage } from '@/shared/context/LanguageContext';
+
 interface ProductActionCommitmentsProps {
   isReady?: boolean;
   inStock: boolean;
@@ -14,6 +16,8 @@ export default function ProductActionCommitments({
   onAddToCart,
   onBuyNow,
 }: ProductActionCommitmentsProps) {
+  const { t } = useLanguage();
+
   return (
     <>
       {/* 2 Nút hành động (CTA) lớn cân đối */}
@@ -35,14 +39,14 @@ export default function ProductActionCommitments({
               <svg className="w-4 h-4 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
               </svg>
-              <span>Đã thêm vào giỏ</span>
+              <span>{t('product.cta.added')}</span>
             </>
           ) : (
             <>
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z" />
               </svg>
-              <span>Thêm vào giỏ hàng</span>
+              <span>{t('product.cta.add_to_cart')}</span>
             </>
           )}
         </button>
@@ -57,7 +61,7 @@ export default function ProductActionCommitments({
               : 'bg-blue-600 text-white hover:bg-blue-700 shadow-blue-600/20 active:scale-98'
           }`}
         >
-          Mua ngay
+          {t('product.cta.buy_now')}
         </button>
       </div>
 
@@ -67,22 +71,22 @@ export default function ProductActionCommitments({
           <svg className="w-4 h-4 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
           </svg>
-          <span className="font-semibold text-slate-800">Đổi trả 30 ngày</span>
-          <span className="text-[10px] text-slate-400">Đổi size tận nơi</span>
+          <span className="font-semibold text-slate-800">{t('product.commit.return_title')}</span>
+          <span className="text-[10px] text-slate-400">{t('product.commit.return_sub')}</span>
         </div>
         <div className="flex flex-col items-center gap-1 border-x border-slate-100 px-1">
           <svg className="w-4 h-4 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.965 11.965 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
           </svg>
-          <span className="font-semibold text-slate-800">Bảo hành 12T</span>
-          <span className="text-[10px] text-slate-400">Chính hãng KADY</span>
+          <span className="font-semibold text-slate-800">{t('product.commit.warranty_title')}</span>
+          <span className="text-[10px] text-slate-400">{t('product.commit.warranty_sub')}</span>
         </div>
         <div className="flex flex-col items-center gap-1">
           <svg className="w-4 h-4 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z" />
           </svg>
-          <span className="font-semibold text-slate-800">COD & VietQR</span>
-          <span className="text-[10px] text-slate-400">Kiểm hàng trước</span>
+          <span className="font-semibold text-slate-800">{t('product.commit.payment_title')}</span>
+          <span className="text-[10px] text-slate-400">{t('product.commit.payment_sub')}</span>
         </div>
       </div>
     </>

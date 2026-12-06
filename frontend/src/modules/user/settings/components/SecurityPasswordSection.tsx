@@ -236,7 +236,7 @@ export default function SecurityPasswordSection({
             </div>
             <div className="flex flex-col">
               <span className="text-sm font-bold text-gray-900">
-                Nhận thông báo ưu đãi thể thao &amp; Gợi ý AI qua email
+                Nhận thông báo ưu đãi thể thao &amp; Gợi ý thông minh qua email
               </span>
               <span className="text-sm text-gray-500">
                 Nhận cập nhật về các đợt flash-sale dòng giày chạy, giáo án nâng cao và sự kiện marathon.

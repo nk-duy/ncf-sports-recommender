@@ -12,7 +12,9 @@ export default function PublicLayout({
   return (
     <>
       <Header />
-      <main className="flex-1 flex flex-col w-full max-w-full overflow-x-clip">{children}</main>
+      <main className="flex-1 min-h-[calc(100dvh-112px)] flex flex-col w-full max-w-full overflow-x-clip">
+        {children}
+      </main>
       <Footer />
       <FloatingSupportWidget />
       <BackToTop />

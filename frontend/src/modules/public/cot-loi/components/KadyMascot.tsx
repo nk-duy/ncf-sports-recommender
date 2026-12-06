@@ -114,7 +114,7 @@ export function KadyMascotSvg({ className = 'w-full h-full' }: { className?: str
 
 export default function KadyMascot({
   className = 'w-16 h-16',
-  alt = 'KADY Sports AI Mascot',
+  alt = 'KADY Sports Advisor Mascot',
 }: KadyMascotProps) {
   const [imgFailed, setImgFailed] = useState(false);
 

@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import { useLanguage } from '@/shared/context/LanguageContext';
 
 interface ProductImageGalleryProps {
   mainImage: string;
@@ -15,6 +16,7 @@ export default function ProductImageGallery({
   images = [],
   productName,
 }: ProductImageGalleryProps) {
+  const { t } = useLanguage();
   // Chuẩn hóa danh sách ảnh: Đảm bảo đúng 4 ô ảnh chi tiết
   const allImages = React.useMemo(() => {
     const list = (images && images.length > 0) ? [...images] : [];
@@ -69,13 +71,13 @@ export default function ProductImageGallery({
         {/* Badge góc trái trên: Chính hãng 100% */}
         <div className="absolute top-2.5 left-2.5 z-10 flex flex-col gap-1">
           <span className="bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-bold text-[10px] tracking-wider uppercase px-2 py-0.5 rounded shadow-sm">
-            Chính hãng 100%
+            {t('product.gallery.authentic_badge')}
           </span>
         </div>
 
         <img
           src={currentImage}
-          alt={`${productName} - Ảnh ${selectedIdx + 1}`}
+          alt={`${productName} - ${t('product.gallery.image_word')} ${selectedIdx + 1}`}
           className={`w-full h-full object-contain p-2.5 transition-transform duration-300 ease-out select-none hover:scale-105 ${
             zoomPos.show ? 'scale-110 drop-shadow-md' : 'scale-100'
           }`}
@@ -90,7 +92,7 @@ export default function ProductImageGallery({
             setIsLightboxOpen(true);
           }}
           className="absolute top-2.5 right-2.5 bg-white/90 backdrop-blur-md hover:bg-white text-slate-700 p-2 rounded-full shadow-md transition-all hover:scale-110 opacity-0 group-hover:opacity-100 z-10 border border-slate-100 cursor-pointer"
-          title="Phóng to ảnh (Toàn màn hình)"
+          title={t('product.gallery.zoom_title')}
           type="button"
         >
           <svg className="w-3.5 h-3.5 text-slate-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">

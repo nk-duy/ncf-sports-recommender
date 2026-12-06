@@ -61,10 +61,12 @@ app.add_exception_handler(RateLimitExceeded, rate_limit_exceeded_handler)
 app.add_middleware(SlowAPIMiddleware)
 
 # Set up CORS
+cors_origins = settings.cors_origins_list
+allow_wildcard_cors = cors_origins == ["*"]
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=False,
+    allow_origins=cors_origins,
+    allow_credentials=not allow_wildcard_cors,
     allow_methods=["*"],
     allow_headers=["*"],
 )

@@ -8,7 +8,6 @@ import {
   Layers,
   Image as ImageIcon,
   Users,
-  Database,
   MessageSquare,
 } from 'lucide-react';
 
@@ -53,7 +52,6 @@ export const ADMIN_NAV_GROUPS: NavGroup[] = [
     items: [
       { name: 'Danh mục', path: '/admin/danh-muc', icon: Layers },
       { name: 'Thuộc tính', path: '/admin/thuoc-tinh', icon: Tags },
-      { name: 'Đặc tả CSDL', path: '/admin/db-schema', icon: Database },
     ],
   },
 ];

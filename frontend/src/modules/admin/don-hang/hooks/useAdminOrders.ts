@@ -5,6 +5,7 @@ import { notifications } from '@mantine/notifications';
 import { getAuthHeaders } from '@/shared/lib/authHeader';
 import { resolveApiBaseUrl } from '@/shared/lib/apiUrl';
 import type { OrderItem, OrderMetricsData, OrderViewMode } from '../types';
+import type { PaymentUpdateMeta } from '../components/PaymentReconcileModal';
 import { printOrderInvoice } from '../utils/printInvoiceHelper';
 import {
   isDeliveredStatus,
@@ -32,6 +33,7 @@ export function useAdminOrders() {
   const [selectedOrder, setSelectedOrder] = useState<OrderItem | null>(null);
   const [shippingModalOrder, setShippingModalOrder] = useState<OrderItem | null>(null);
   const [rejectModalOrder, setRejectModalOrder] = useState<OrderItem | null>(null);
+  const [paymentReconcileOrder, setPaymentReconcileOrder] = useState<OrderItem | null>(null);
   const [selectedRejectPreset, setSelectedRejectPreset] = useState<string>('Hết hàng tồn kho');
   const [customRejectReason, setCustomRejectReason] = useState<string>('');
   const [isExporting, setIsExporting] = useState<boolean>(false);
@@ -177,7 +179,11 @@ export function useAdminOrders() {
     }
   };
 
-  const handleUpdatePaymentStatus = async (id: string, newPaymentStatus: string) => {
+  const handleUpdatePaymentStatus = async (
+    id: string,
+    newPaymentStatus: string,
+    meta?: PaymentUpdateMeta
+  ) => {
     try {
       const targetOrder = orders.find((o) => o._id === id);
       const orderCode = `ORD-${(targetOrder?._id || id).slice(-6).toUpperCase()}`;
@@ -187,7 +193,7 @@ export function useAdminOrders() {
         if (!rule.canCollect) {
           notifications.show({
             title: 'Thao tác không được phép',
-            message: rule.tooltipReason || 'Không thể thu tiền đơn hàng ở trạng thái hiện tại.',
+            message: rule.tooltipReason || 'Không thể đối soát thanh toán ở trạng thái hiện tại.',
             color: 'orange',
           });
           return;
@@ -198,35 +204,48 @@ export function useAdminOrders() {
       const res = await fetch(`${apiUrl}/orders/${id}/payment-status`, {
         method: 'PUT',
         headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify({ payment_status: newPaymentStatus }),
+        body: JSON.stringify({
+          payment_status: newPaymentStatus,
+          transaction_id: meta?.transaction_id,
+          payment_note: meta?.payment_note,
+        }),
       });
       if (res.ok) {
         const updated = await res.json().catch(() => null);
         const resolvedStatus = updated?.payment_status || newPaymentStatus;
         const resolvedPaidAt =
           updated?.paid_at || (newPaymentStatus === 'paid' ? new Date().toISOString() : null);
+        const resolvedTxId =
+          updated?.transaction_id !== undefined
+            ? updated.transaction_id
+            : newPaymentStatus === 'paid'
+              ? meta?.transaction_id || null
+              : null;
+        const resolvedNote =
+          updated?.payment_note !== undefined ? updated.payment_note : meta?.payment_note || null;
+        const resolvedRef = updated?.payment_reference;
 
-        setOrders((prev) =>
-          prev.map((o) =>
-            o._id === id ? { ...o, payment_status: resolvedStatus, paid_at: resolvedPaidAt } : o
-          )
-        );
+        const patchOrder = (o: OrderItem): OrderItem => ({
+          ...o,
+          payment_status: resolvedStatus,
+          paid_at: resolvedPaidAt,
+          transaction_id: resolvedTxId,
+          payment_note: resolvedNote,
+          ...(resolvedRef !== undefined ? { payment_reference: resolvedRef } : {}),
+        });
 
-        setSelectedOrder((prev) =>
-          prev && prev._id === id
-            ? { ...prev, payment_status: resolvedStatus, paid_at: resolvedPaidAt }
-            : prev
-        );
+        setOrders((prev) => prev.map((o) => (o._id === id ? patchOrder(o) : o)));
+        setSelectedOrder((prev) => (prev && prev._id === id ? patchOrder(prev) : prev));
 
         if (resolvedStatus === 'paid') {
           notifications.show({
-            title: 'Thu tiền thành công',
-            message: `Đơn hàng #${orderCode} đã ghi nhận: Đã thanh toán!`,
+            title: 'Đối soát thanh toán thành công',
+            message: `Đơn hàng #${orderCode} đã ghi nhận: Đã thu đủ tiền!`,
             color: 'teal',
           });
         } else {
           notifications.show({
-            title: 'Đã đổi trạng thái',
+            title: 'Đã hoàn tác trạng thái',
             message: `Đơn hàng #${orderCode} đã chuyển về: Chưa thu tiền.`,
             color: 'orange',
           });
@@ -361,6 +380,8 @@ export function useAdminOrders() {
     setShippingModalOrder,
     rejectModalOrder,
     setRejectModalOrder,
+    paymentReconcileOrder,
+    setPaymentReconcileOrder,
     selectedRejectPreset,
     setSelectedRejectPreset,
     customRejectReason,

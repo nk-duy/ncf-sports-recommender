@@ -155,34 +155,20 @@ export default function Footer() {
       <div className="border-t border-white/10">
         <div className="w-full mx-auto px-4 sm:px-8 lg:px-12 xl:px-16 py-5 flex flex-col sm:flex-row items-center justify-between gap-3">
           <p className="text-xs text-gray-500">{t('footer.copyright')}</p>
-          <div className="flex items-center gap-4">
-            <img
-              src="https://upload.wikimedia.org/wikipedia/commons/thumb/b/b5/PayPal.svg/124px-PayPal.svg.png"
-              alt="PayPal"
-              className="h-5 opacity-50 hover:opacity-100 transition-opacity"
-              onError={(e) => {
-                e.currentTarget.onerror = null;
-                e.currentTarget.src = SPORT_FALLBACK_IMG;
-              }}
-            />
-            <img
-              src="https://upload.wikimedia.org/wikipedia/commons/thumb/2/2a/Mastercard-logo.svg/72px-Mastercard-logo.svg.png"
-              alt="Mastercard"
-              className="h-5 opacity-50 hover:opacity-100 transition-opacity"
-              onError={(e) => {
-                e.currentTarget.onerror = null;
-                e.currentTarget.src = SPORT_FALLBACK_IMG;
-              }}
-            />
-            <img
-              src="https://upload.wikimedia.org/wikipedia/commons/thumb/5/5e/Visa_Inc._logo.svg/100px-Visa_Inc._logo.svg.png"
-              alt="Visa"
-              className="h-5 opacity-50 hover:opacity-100 transition-opacity brightness-200"
-              onError={(e) => {
-                e.currentTarget.onerror = null;
-                e.currentTarget.src = SPORT_FALLBACK_IMG;
-              }}
-            />
+          <div className="flex items-center gap-2.5">
+            <span className="inline-flex items-center px-2.5 py-1 rounded-md bg-white/10 border border-white/10 text-[11px] font-extrabold tracking-wide text-slate-200">
+              VISA
+            </span>
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-white/10 border border-white/10 text-[11px] font-bold text-slate-200">
+              <span className="inline-flex -space-x-1">
+                <span className="w-2.5 h-2.5 rounded-full bg-red-500/90" />
+                <span className="w-2.5 h-2.5 rounded-full bg-amber-400/90" />
+              </span>
+              Mastercard
+            </span>
+            <span className="inline-flex items-center px-2.5 py-1 rounded-md bg-white/10 border border-white/10 text-[11px] font-extrabold tracking-wide text-sky-300">
+              PayPal
+            </span>
           </div>
         </div>
       </div>

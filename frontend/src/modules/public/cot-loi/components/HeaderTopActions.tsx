@@ -91,7 +91,7 @@ export default function HeaderTopActions({ mounted }: HeaderTopActionsProps) {
       </div>
 
       {/* Chuông thông báo tối giản */}
-      {mounted && <NotificationBellDropdown />}
+      <NotificationBellDropdown />
 
       {/* Giỏ hàng tối giản (đồng bộ phong cách với icon Chuông thông báo) */}
       <Link
@@ -109,7 +109,14 @@ export default function HeaderTopActions({ mounted }: HeaderTopActionsProps) {
       </Link>
 
       {/* Cụm Tài khoản: Chỉ hiển thị Avatar tròn + mũi tên nhỏ */}
-      {mounted && isAuthenticated ? (
+      {!mounted ? (
+        <div
+          aria-hidden="true"
+          className="flex items-center gap-1 pl-0.5 pr-1 py-0.5 shrink-0"
+        >
+          <div className="w-8 h-8 rounded-full bg-slate-100 border border-slate-200" />
+        </div>
+      ) : isAuthenticated ? (
         <div ref={userMenuRef} className="relative group">
           <button
             type="button"

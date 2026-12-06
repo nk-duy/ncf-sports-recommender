@@ -1,13 +1,12 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
-import { useAuthStore } from '@/shared/store/authStore';
 import { resolveApiBaseUrl } from '@/shared/lib/apiUrl';
 import { notifications } from '@mantine/notifications';
 import GooglePresetAccountList from './GooglePresetAccountList';
 import GoogleCustomAccountForm from './GoogleCustomAccountForm';
 import GoogleOtpVerifyForm from './GoogleOtpVerifyForm';
+import { useGoogleOAuth } from '../hooks/useGoogleOAuth';
 
 interface GoogleAccountPickerProps {
   onBackToLogin: () => void;
@@ -28,9 +27,14 @@ export default function GoogleAccountPicker({
   onBackToLogin,
   initialMode = 'picker',
 }: GoogleAccountPickerProps) {
-  const router = useRouter();
-  const searchParams = useSearchParams();
-  const redirectPath = searchParams.get('redirect');
+  const {
+    isGoogleConfigured,
+    googleLoading,
+    googleError,
+    clearGoogleError,
+    completeCustomerLogin,
+    triggerGoogleOAuthPopup,
+  } = useGoogleOAuth();
 
   const [mode, setMode] = useState<'picker' | 'custom' | 'otp'>(initialMode);
   const [customName, setCustomName] = useState('');
@@ -50,63 +54,6 @@ export default function GoogleAccountPicker({
     return () => clearTimeout(timer);
   }, [mode, resendSeconds]);
 
-  const completeCustomerLogin = async (accessToken: string) => {
-    const apiUrl = resolveApiBaseUrl();
-    const userRes = await fetch(`${apiUrl}/auth/me`, {
-      headers: { Authorization: `Bearer ${accessToken}` },
-    });
-
-    if (!userRes.ok) {
-      throw new Error('Không thể tải thông tin hồ sơ người dùng.');
-    }
-
-    const user = await userRes.json();
-    if (user.role === 'admin') {
-      throw new Error('Tài khoản Quản trị viên bắt buộc đăng nhập bằng tên đăng nhập và mật khẩu.');
-    }
-
-    useAuthStore.getState().login(accessToken, user);
-    notifications.show({
-      title: 'Đăng nhập thành công',
-      message: `Chào mừng ${user.full_name || user.username} đến với KADY Sports!`,
-      color: 'green',
-    });
-
-    const destination = redirectPath && !redirectPath.startsWith('/admin') ? redirectPath : '/';
-    router.push(destination);
-  };
-
-  const handlePresetOAuthLogin = async (email: string, fullName: string, sports: string[]) => {
-    setError('');
-    setLoading(true);
-
-    try {
-      const apiUrl = resolveApiBaseUrl();
-      const res = await fetch(`${apiUrl}/auth/google`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          provider: 'google',
-          email: email.trim().toLowerCase(),
-          full_name: fullName.trim() || email.split('@')[0],
-          token: 'google-oauth-client-token',
-          interested_sports: sports,
-        }),
-      });
-
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.detail || 'Đăng nhập Google không thành công.');
-      }
-
-      await completeCustomerLogin(data.access_token);
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Lỗi kết nối khi xác thực qua Google');
-    } finally {
-      setLoading(false);
-    }
-  };
-
   const handleSendOtp = async (isResend = false) => {
     const cleanEmail = customEmail.trim().toLowerCase();
     if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
@@ -115,6 +62,7 @@ export default function GoogleAccountPicker({
     }
 
     setError('');
+    clearGoogleError();
     if (isResend) {
       setResending(true);
     } else {
@@ -163,6 +111,7 @@ export default function GoogleAccountPicker({
 
   const handleVerifyOtp = async (otpCode: string) => {
     setError('');
+    clearGoogleError();
     setLoading(true);
 
     try {
@@ -191,20 +140,25 @@ export default function GoogleAccountPicker({
     }
   };
 
+  const combinedLoading = loading || googleLoading;
+  const displayError = error || googleError;
+
   return (
     <div className="animate-in fade-in duration-200">
-      {error && (
+      {displayError && (
         <div className="mb-3.5 p-2.5 rounded-xl bg-red-50 border border-red-200 text-red-600 text-xs font-medium">
-          {error}
+          {displayError}
         </div>
       )}
 
       {mode === 'picker' && (
         <GooglePresetAccountList
-          loading={loading}
-          onSelectPreset={(email, name, sports) => void handlePresetOAuthLogin(email, name, sports)}
+          loading={combinedLoading}
+          isGoogleConfigured={isGoogleConfigured}
+          onTriggerGoogleOAuth={() => void triggerGoogleOAuthPopup()}
           onSwitchToCustom={() => {
             setError('');
+            clearGoogleError();
             setMode('custom');
           }}
           onBackToLogin={onBackToLogin}
@@ -217,9 +171,10 @@ export default function GoogleAccountPicker({
           setCustomEmail={setCustomEmail}
           customName={customName}
           setCustomName={setCustomName}
-          loading={loading}
+          loading={combinedLoading}
           onBackToPicker={() => {
             setError('');
+            clearGoogleError();
             setMode('picker');
           }}
           onSubmit={handleCustomSubmit}
@@ -229,12 +184,13 @@ export default function GoogleAccountPicker({
       {mode === 'otp' && (
         <GoogleOtpVerifyForm
           email={otpEmail}
-          loading={loading}
+          loading={combinedLoading}
           resending={resending}
           resendSeconds={resendSeconds}
           devOtp={devOtp}
           onBackToCustom={() => {
             setError('');
+            clearGoogleError();
             setMode('custom');
           }}
           onResendOtp={() => void handleSendOtp(true)}

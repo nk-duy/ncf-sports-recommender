@@ -96,11 +96,63 @@ GREETING_KEYWORDS: Tuple[str, ...] = (
 )
 
 PERSONAL_NCF_KEYWORDS: Tuple[str, ...] = (
-    "hop gu", "phu hop voi toi", "danh rieng cho toi", "goi y cho toi",
-    "goi y cho minh", "de xuat cho toi", "ncf", "for me", "my style", "personalized",
+    "hop gu", "phu hop voi toi", "danh rieng cho toi", "danh rieng cho ban",
+    "goi y cho toi", "goi y cho minh", "goi y danh cho ban", "goi y thong minh",
+    "de xuat cho toi", "ncf", "for me", "for you", "my style", "personalized", "smart picks",
 )
 
 PROMO_ONLY_KEYWORDS: Tuple[str, ...] = ("giam gia", "khuyen mai", "dang sale", "on sale", "gia re")
+
+POLICY_INTENT_KEYWORDS: Tuple[str, ...] = (
+    "phi ship", "tien ship", "cuoc phi", "van chuyen", "giao hang",
+    "bao lau nhan", "dong kiem", "doi tra", "doi size", "hoan tien",
+    "bao hanh", "chinh sach", "dieu khoan", "bao mat",
+    "dia chi", "o dau", "chi nhanh", "cua hang", "lien he", "hotline",
+    "so dien thoai", "tra cuu don", "kiem tra don", "tinh trang don",
+    "don hang cua toi", "shipping", "delivery", "return policy",
+    "warranty", "store address", "contact", "track order", "order status",
+)
+
+RECOMMENDATION_TRIGGER_KEYWORDS: Tuple[str, ...] = (
+    "goi y", "tu van", "de xuat", "nen mua", "mua gi", "san pham",
+    "noi bat", "ban chay", "xu huong", "pho bien", "trending",
+    "recommend", "suggest", "suggestion", "best seller", "popular",
+    "product", "gear", "show me", "find",
+)
+
+SPORT_EN_LABELS: Dict[str, str] = {
+    "Pickleball": "Pickleball",
+    "Cầu lông": "Badminton",
+    "Đá bóng": "Football",
+    "Chạy bộ": "Running",
+    "Bóng chuyền": "Volleyball",
+    "Gym & Fitness": "Gym & Fitness",
+    "Dã ngoại": "Outdoor & Camping",
+    "Phụ kiện chung": "General Accessories",
+}
+
+PRODUCT_TYPE_EN_LABELS: Dict[str, str] = {
+    "Giày dép": "footwear",
+    "Quần áo": "apparel",
+    "Phụ kiện": "accessories",
+    "Thiết bị": "equipment",
+}
+
+ITEM_KEYWORD_EN_LABELS: Dict[str, str] = {
+    "túi": "bags & backpacks",
+    "băng": "supports & grips",
+    "vợt": "rackets & paddles",
+    "giày": "shoes",
+    "áo": "shirts & jerseys",
+    "quần": "shorts & pants",
+    "bóng": "balls",
+    "tất": "socks",
+    "găng": "gloves",
+    "thảm": "mats",
+    "lều": "tents & camping gear",
+    "mũ": "caps & hats",
+    "bình": "water bottles",
+}
 
 
 @dataclass(frozen=True)
@@ -111,6 +163,7 @@ class ParsedChatbotEntities:
     detected_sport: Optional[str]
     detected_product_type: Optional[str]
     specific_kw: Optional[str]
+    requested_size: Optional[str]
     min_price: Optional[float]
     max_price: Optional[float]
     body_metrics: Dict[str, Any]
@@ -208,13 +261,46 @@ def extract_price_range(raw_text: str) -> Tuple[Optional[float], Optional[float]
     return (None, None)
 
 
+def extract_requested_size(raw_text: str) -> Optional[str]:
+    """Trích xuất kích cỡ sản phẩm có sẵn trong câu tìm kiếm (VD: 'size 42', 'cỡ M', 'size XL')."""
+    s = strip_accents(raw_text)
+    m = re.search(
+        r"\b(?:size|co)\s*(3[5-9](?:[.,]5)?|4[0-6](?:[.,]5)?|xxs|xs|xxl|2xl|xl|s|m|l)\b",
+        s,
+    )
+    if not m:
+        return None
+    val = m.group(1).replace(",", ".").upper()
+    return "XXL" if val == "2XL" else val
+
+
 def extract_body_metrics(raw_text: str, default_gender: Optional[str] = None) -> Dict[str, Any]:
-    """Trích xuất chiều cao (cm), cân nặng (kg), chiều dài bàn chân (cm) và giới tính."""
+    """Trích xuất chiều cao (cm), cân nặng (kg), chiều dài bàn chân (cm) và giới tính an toàn."""
+    raw_lower = (raw_text or "").lower()
     s = strip_accents(raw_text)
     explicit_gender: Optional[str] = None
-    if has_phrase(s, ("nu", "ban gai", "vo", "chi", "em gai", "female", "women", "woman", "girl")):
+
+    # Ưu tiên dấu tiếng Việt chính xác & cụm ngữ cảnh rõ ràng để tránh nhầm 'vớ' thành 'vợ', 'ảnh' thành 'anh'
+    has_female_accent = bool(re.search(r"(?<![\w])(nữ|vợ|chị|bạn gái|em gái)(?![\w])", raw_lower))
+    has_male_accent = bool(re.search(r"(?<![\w])(chồng|bạn trai)(?![\w])", raw_lower))
+
+    if has_female_accent or has_phrase(
+        s,
+        (
+            "cho nu", "do nu", "giay nu", "ao nu", "quan nu", "phu nu",
+            "ban gai", "em gai", "chi em", "cho vo", "tang vo",
+            "female", "women", "woman", "girl", "womens",
+        ),
+    ):
         explicit_gender = "nu"
-    elif has_phrase(s, ("nam", "anh", "ban trai", "chong", "male", "men", "man", "boy")):
+    elif has_male_accent or has_phrase(
+        s,
+        (
+            "cho nam", "do nam", "giay nam", "ao nam", "quan nam",
+            "ban trai", "cho chong", "tang chong",
+            "male", "men", "man", "boy", "mens",
+        ),
+    ):
         explicit_gender = "nam"
 
     gender = explicit_gender or (default_gender if default_gender in ("nam", "nu") else "nam")
@@ -244,6 +330,15 @@ def extract_body_metrics(raw_text: str, default_gender: Optional[str] = None) ->
     if m_foot:
         foot_cm = float(m_foot.group(1).replace(",", "."))
 
+    # Nếu tin nhắn có số đo cơ thể và người dùng gõ 'nam'/'nu'/'anh'/'chi' không dấu rõ ràng
+    if explicit_gender is None and (height_cm is not None or weight_kg is not None or foot_cm is not None):
+        if has_phrase(s, ("nu", "chi")):
+            explicit_gender = "nu"
+            gender = "nu"
+        elif has_phrase(s, ("nam", "anh")):
+            explicit_gender = "nam"
+            gender = "nam"
+
     return {
         "gender": gender,
         "explicit_gender": explicit_gender,
@@ -266,6 +361,7 @@ def parse_chatbot_message(raw_msg: str, preferred_gender: Optional[str]) -> Pars
         detected_sport=_match_alias(entity_msg, SPORT_ALIASES),
         detected_product_type=_match_alias(entity_msg, PRODUCT_TYPE_ALIASES),
         specific_kw=_match_alias(entity_msg, SPECIFIC_ITEM_KEYWORDS),
+        requested_size=extract_requested_size(raw_msg),
         min_price=min_price,
         max_price=max_price,
         body_metrics=body_metrics,

@@ -15,7 +15,7 @@ interface OrderCardGridProps {
   setSelectedOrder: (order: OrderItem) => void;
   handlePrintInvoice: (order: OrderItem) => void;
   handleUpdateStatus: (id: string, status: string) => void;
-  handleUpdatePaymentStatus?: (id: string, paymentStatus: string) => void;
+  onOpenPaymentModal?: (order: OrderItem) => void;
   setShippingModalOrder: (order: OrderItem) => void;
   setRejectModalOrder: (order: OrderItem) => void;
   setSelectedRejectPreset: (preset: string) => void;
@@ -33,7 +33,7 @@ export default function OrderCardGrid({
   setSelectedOrder,
   handlePrintInvoice,
   handleUpdateStatus,
-  handleUpdatePaymentStatus,
+  onOpenPaymentModal,
   setShippingModalOrder,
   setRejectModalOrder,
   setSelectedRejectPreset,
@@ -54,7 +54,7 @@ export default function OrderCardGrid({
           setSelectedOrder={setSelectedOrder}
           handlePrintInvoice={handlePrintInvoice}
           handleUpdateStatus={handleUpdateStatus}
-          handleUpdatePaymentStatus={handleUpdatePaymentStatus}
+          onOpenPaymentModal={onOpenPaymentModal}
           setShippingModalOrder={setShippingModalOrder}
           setRejectModalOrder={setRejectModalOrder}
           setSelectedRejectPreset={setSelectedRejectPreset}

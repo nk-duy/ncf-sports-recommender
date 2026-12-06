@@ -20,6 +20,9 @@ export interface OrderItem {
   payment_method?: string;
   payment_status?: string;
   paid_at?: string | null;
+  payment_reference?: string | null;
+  transaction_id?: string | null;
+  payment_note?: string | null;
   subtotal?: number;
   shipping_fee?: number;
   shipping_method?: string;

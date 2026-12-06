@@ -13,7 +13,7 @@ interface OrderTableProps {
   copyToClipboard: (text: string, id: string) => void;
   copiedId: string | null;
   handleUpdateStatus: (id: string, status: string) => void;
-  handleUpdatePaymentStatus?: (id: string, paymentStatus: string) => void;
+  onOpenPaymentModal?: (order: OrderItem) => void;
   setShippingModalOrder: (order: OrderItem) => void;
   setSelectedOrder: (order: OrderItem) => void;
   handlePrintInvoice: (order: OrderItem) => void;
@@ -27,7 +27,7 @@ export default function OrderTable({
   copyToClipboard,
   copiedId,
   handleUpdateStatus,
-  handleUpdatePaymentStatus,
+  onOpenPaymentModal,
   setShippingModalOrder,
   setSelectedOrder,
   handlePrintInvoice,
@@ -159,14 +159,14 @@ export default function OrderTable({
 
                   <td className="py-3 px-3.5 text-right whitespace-nowrap">
                     <div className="flex items-center justify-end gap-1">
-                      {handleUpdatePaymentStatus &&
+                      {onOpenPaymentModal &&
                         (order.payment_status === 'paid' ? (
                           <button
                             type="button"
-                            onClick={() => handleUpdatePaymentStatus(order._id, 'unpaid')}
-                            className="size-8 inline-flex items-center justify-center bg-emerald-50 hover:bg-amber-50 text-emerald-600 hover:text-amber-700 rounded-lg transition-colors duration-150 cursor-pointer"
-                            title="Đã thanh toán (Nhấn để chuyển sang Chưa thu tiền)"
-                            aria-label="Chuyển trạng thái thanh toán"
+                            onClick={() => onOpenPaymentModal(order)}
+                            className="size-8 inline-flex items-center justify-center bg-emerald-50 hover:bg-emerald-100 text-emerald-600 rounded-lg transition-colors duration-150 cursor-pointer"
+                            title="Đã đối soát thanh toán (Bấm để xem hoặc hoàn tác)"
+                            aria-label="Chi tiết đối soát thanh toán"
                           >
                             <CheckCircle2 size={14} />
                           </button>
@@ -178,25 +178,25 @@ export default function OrderTable({
                               <button
                                 type="button"
                                 disabled
-                                className="h-8 px-2.5 bg-gray-100 text-gray-400 border border-gray-200 font-semibold rounded-lg text-xs opacity-50 cursor-not-allowed flex items-center gap-1"
+                                className="h-8 px-2.5 bg-gray-100 text-gray-400 border border-gray-200 font-semibold rounded-lg text-xs opacity-50 cursor-not-allowed flex items-center gap-1 whitespace-nowrap"
                                 title={rule.tooltipReason}
-                                aria-label="Nút thu tiền bị khóa"
+                                aria-label="Nút đối soát bị khóa"
                               >
                                 <CheckCircle2 size={12} className="text-gray-400" />
-                                <span>Thu tiền</span>
+                                <span>{rule.actionLabel}</span>
                               </button>
                             );
                           }
                           return (
                             <button
                               type="button"
-                              onClick={() => handleUpdatePaymentStatus(order._id, 'paid')}
-                              className="h-8 px-2.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 font-semibold rounded-lg text-xs transition-colors duration-150 flex items-center gap-1 cursor-pointer"
-                              title="Xác nhận đã nhận tiền"
-                              aria-label="Xác nhận đã nhận tiền"
+                              onClick={() => onOpenPaymentModal(order)}
+                              className="h-8 px-2.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 font-semibold rounded-lg text-xs transition-colors duration-150 flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                              title={rule.tooltipReason}
+                              aria-label={rule.actionLabel}
                             >
                               <CheckCircle2 size={12} className="text-emerald-600" />
-                              <span>Thu tiền</span>
+                              <span>{rule.actionLabel}</span>
                             </button>
                           );
                         })())}

@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { notifications } from '@mantine/notifications';
+import { useLanguage } from '@/shared/context/LanguageContext';
 
 interface ProductVariantSelectorProps {
   colors?: string[];
@@ -38,6 +39,7 @@ export default function ProductVariantSelector({
   onIncrementQuantity,
   errorMsg,
 }: ProductVariantSelectorProps) {
+  const { t, translateColor, translateSize } = useLanguage();
   const [editingDraft, setEditingDraft] = useState<string | null>(null);
   const displayValue = editingDraft ?? String(quantity);
 
@@ -59,8 +61,8 @@ export default function ProductVariantSelector({
     if (effectiveStock > 0 && parsed > effectiveStock) {
       onChangeQuantity(effectiveStock);
       notifications.show({
-        title: 'Giới hạn tồn kho',
-        message: `Phân loại này chỉ còn tối đa ${effectiveStock} sản phẩm trong kho.`,
+        title: t('product.variant.stock_limit_title'),
+        message: t('product.variant.stock_limit_msg').replace('{stock}', String(effectiveStock)),
         color: 'orange',
       });
       return;
@@ -84,8 +86,12 @@ export default function ProductVariantSelector({
         <div>
           <div className="flex items-center justify-between mb-1.5">
             <h3 className="text-xs font-bold text-slate-900">
-              Màu sắc <span className="text-red-500">*</span>
-              {selectedColor && <span className="ml-1.5 font-semibold text-blue-600">({selectedColor})</span>}
+              {t('product.variant.color')} <span className="text-red-500">*</span>
+              {selectedColor && (
+                <span className="ml-1.5 font-semibold text-blue-600">
+                  ({translateColor(selectedColor)})
+                </span>
+              )}
             </h3>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -102,7 +108,7 @@ export default function ProductVariantSelector({
                       : 'border-slate-200 text-slate-700 hover:border-slate-300 hover:bg-slate-50'
                   }`}
                 >
-                  {color}
+                  {translateColor(color)}
                   {isSelected && (
                     <span className="absolute -top-1 -right-1 bg-blue-600 text-white rounded-full p-0.5">
                       <svg className="w-2.5 h-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -122,8 +128,12 @@ export default function ProductVariantSelector({
       <div>
         <div className="flex items-center justify-between mb-1.5">
           <h3 className="text-xs font-bold text-slate-900">
-            Kích cỡ <span className="text-red-500">*</span>
-            {selectedSize && <span className="ml-1.5 font-semibold text-blue-600">({selectedSize})</span>}
+            {t('product.variant.size')} <span className="text-red-500">*</span>
+            {selectedSize && (
+              <span className="ml-1.5 font-semibold text-blue-600">
+                ({translateSize(selectedSize)})
+              </span>
+            )}
           </h3>
           <button
             type="button"
@@ -133,7 +143,7 @@ export default function ProductVariantSelector({
             <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
             </svg>
-            Bảng quy đổi kích cỡ
+            {t('product.variant.size_guide')}
           </button>
         </div>
 
@@ -159,7 +169,7 @@ export default function ProductVariantSelector({
                     : 'border-slate-200 text-slate-700 hover:border-slate-300 hover:bg-slate-50'
                 }`}
               >
-                {size}
+                {translateSize(size)}
                 {isSelected && !outOfStock && (
                   <span className="absolute -top-1 -right-1 bg-blue-600 text-white rounded-full p-0.5">
                     <svg className="w-2.5 h-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -169,11 +179,11 @@ export default function ProductVariantSelector({
                 )}
                 {outOfStock ? (
                   <span className="absolute -top-1.5 -right-1 bg-rose-500 text-white text-[8px] font-bold px-1 rounded-full">
-                    Hết
+                    {t('product.variant.sold_out_badge')}
                   </span>
                 ) : selectedColor && hasVariants && sizeStock <= 5 ? (
                   <span className="absolute -top-1.5 -right-1 bg-amber-500 text-white text-[8px] font-bold px-1 rounded-full">
-                    Còn {sizeStock}
+                    {t('product.variant.left_prefix')} {sizeStock}
                   </span>
                 ) : null}
               </button>
@@ -186,7 +196,7 @@ export default function ProductVariantSelector({
       {/* Tùy chọn Số lượng & Tồn kho chung 1 hàng */}
       <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
         <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
-          <span className="text-xs font-bold text-slate-900">Số lượng:</span>
+          <span className="text-xs font-bold text-slate-900">{t('product.variant.quantity')}</span>
           <div className={`flex items-center border border-slate-200 rounded-lg bg-slate-50 overflow-hidden h-8 sm:h-9 ${isOutOfStock ? 'opacity-60' : ''}`}>
             <button
               type="button"
@@ -195,7 +205,7 @@ export default function ProductVariantSelector({
                 setEditingDraft(null);
                 onDecrementQuantity();
               }}
-              aria-label="Giảm số lượng"
+              aria-label={t('product.variant.decrease_aria')}
               className="w-7 sm:w-8 h-full flex items-center justify-center text-slate-600 hover:bg-slate-200 font-bold transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent"
             >
               -
@@ -206,7 +216,7 @@ export default function ProductVariantSelector({
               pattern="[0-9]*"
               disabled={isOutOfStock}
               value={displayValue}
-              aria-label="Số lượng sản phẩm"
+              aria-label={t('product.variant.qty_input_aria')}
               onChange={(e) => {
                 const sanitized = e.target.value.replace(/[^0-9]/g, '');
                 if (e.target.value !== sanitized) {
@@ -250,7 +260,7 @@ export default function ProductVariantSelector({
                 setEditingDraft(null);
                 onIncrementQuantity();
               }}
-              aria-label="Tăng số lượng"
+              aria-label={t('product.variant.increase_aria')}
               className="w-7 sm:w-8 h-full flex items-center justify-center text-slate-600 hover:bg-slate-200 font-bold transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent"
             >
               +
@@ -260,10 +270,14 @@ export default function ProductVariantSelector({
 
         <div className="text-[11px] sm:text-xs shrink-0">
           {effectiveStock <= 0 ? (
-            <span className="text-rose-500 font-bold bg-rose-50 px-2 py-1 rounded">Hết hàng</span>
+            <span className="text-rose-500 font-bold bg-rose-50 px-2 py-1 rounded">
+              {t('product.variant.out_of_stock_badge')}
+            </span>
           ) : (
             <span className="text-slate-500 font-medium">
-              Còn <strong className="text-slate-800">{effectiveStock}</strong> có sẵn
+              {t('product.variant.stock_left_prefix') ? `${t('product.variant.stock_left_prefix')} ` : ''}
+              <strong className="text-slate-800">{effectiveStock}</strong>{' '}
+              {t('product.variant.stock_left_suffix')}
             </span>
           )}
         </div>

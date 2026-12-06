@@ -2,6 +2,7 @@
 
 import type React from 'react';
 import { Clock, Loader2, Search } from 'lucide-react';
+import { useLanguage } from '@/shared/context/LanguageContext';
 import type { TrackedOrder } from '../types';
 
 interface OrderTrackingFormProps {
@@ -22,6 +23,8 @@ export default function OrderTrackingForm({
   recentOrders = [],
   onSelectRecent,
 }: OrderTrackingFormProps) {
+  const { t } = useLanguage();
+
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     // Preserve input value while stripping leading whitespace
     setOrderId(e.target.value.trimStart());
@@ -42,7 +45,7 @@ export default function OrderTrackingForm({
             onChange={handleChange}
             onPaste={handlePaste}
             className="w-full h-10 pl-4 pr-32 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 text-sm font-medium focus:outline-none focus:bg-white focus:border-blue-600 focus:ring-2 focus:ring-blue-100 transition-all font-mono"
-            placeholder="Nhập mã đơn: #ORD-18C309 hoặc ID..."
+            placeholder={t('track.input_placeholder')}
             type="text"
             disabled={loading}
           />
@@ -54,12 +57,12 @@ export default function OrderTrackingForm({
             {loading ? (
               <>
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                <span>Đang tra cứu...</span>
+                <span>{t('track.btn_searching')}</span>
               </>
             ) : (
               <>
                 <Search className="w-3.5 h-3.5" />
-                <span>Tra cứu</span>
+                <span>{t('track.btn_search')}</span>
               </>
             )}
           </button>
@@ -71,7 +74,7 @@ export default function OrderTrackingForm({
         <div className="mt-4 pt-3.5 border-t border-slate-100">
           <div className="flex items-center gap-1.5 mb-2.5 text-xs font-bold text-slate-500 uppercase tracking-wider">
             <Clock className="w-3.5 h-3.5 text-blue-600" />
-            <span>Đơn hàng gần đây của bạn:</span>
+            <span>{t('track.recent_title')}</span>
           </div>
           <div className="flex flex-wrap gap-2">
             {recentOrders.slice(0, 5).map((ro) => {
@@ -81,14 +84,14 @@ export default function OrderTrackingForm({
               const statusRaw = (ro.status || '').toLowerCase();
               const statusBadge =
                 statusRaw === 'shipping'
-                  ? { text: 'Đang giao', bg: 'bg-indigo-50 text-indigo-700 border-indigo-200' }
+                  ? { text: t('track.status.shipping'), bg: 'bg-indigo-50 text-indigo-700 border-indigo-200' }
                   : statusRaw === 'confirmed'
-                    ? { text: 'Đã duyệt', bg: 'bg-blue-50 text-blue-700 border-blue-200' }
+                    ? { text: t('track.status.confirmed'), bg: 'bg-blue-50 text-blue-700 border-blue-200' }
                     : statusRaw === 'completed' || statusRaw === 'delivered'
-                      ? { text: 'Thành công', bg: 'bg-emerald-50 text-emerald-700 border-emerald-200' }
+                      ? { text: t('track.status.delivered'), bg: 'bg-emerald-50 text-emerald-700 border-emerald-200' }
                       : statusRaw === 'cancelled' || statusRaw === 'rejected'
-                        ? { text: 'Đã hủy', bg: 'bg-red-50 text-red-700 border-red-200' }
-                        : { text: 'Chờ duyệt', bg: 'bg-amber-50 text-amber-700 border-amber-200' };
+                        ? { text: t('track.status.cancelled'), bg: 'bg-red-50 text-red-700 border-red-200' }
+                        : { text: t('track.status.pending'), bg: 'bg-amber-50 text-amber-700 border-amber-200' };
 
               return (
                 <button
@@ -100,7 +103,7 @@ export default function OrderTrackingForm({
                       ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
                       : 'bg-white hover:bg-slate-50 text-slate-800 border-slate-200 hover:border-blue-400'
                   }`}
-                  title={`Bấm để tra cứu đơn #${code}`}
+                  title={t('track.recent_click_title').replace('{code}', code)}
                 >
                   <span className="font-bold">#{code}</span>
                   <span

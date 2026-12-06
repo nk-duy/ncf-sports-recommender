@@ -153,30 +153,33 @@ export const renderOrderStatusBadge = (status: string): React.ReactNode => {
 export interface PaymentActionRule {
   canCollect: boolean;
   isHidden: boolean;
+  isCod: boolean;
+  actionLabel: string;
   tooltipReason?: string;
 }
 
 /**
- * Chuẩn hóa logic kiểm tra quyền thao tác nút "Thu tiền" trong trang Quản lý đơn hàng:
- * - Đơn chuyển khoản / Online: Cho phép thu tiền từ trạng thái Chờ duyệt hoặc Đã xác nhận.
- * - Đơn Thu hộ (COD): Khóa (disable + tooltip giải thích) khi ở trạng thái Chờ duyệt / Đã xác nhận.
- *   Chỉ mở khóa khi đơn đã chuyển sang Đang giao hoặc Đã giao.
- * - Đơn Từ chối / Hủy: Ẩn hoàn toàn nút Thu tiền.
+ * Chuẩn hóa logic kiểm tra quyền thao tác đối soát thanh toán trong trang Quản lý đơn hàng:
+ * - Đơn chuyển khoản / Online: Cho phép đối soát sao kê từ trạng thái Chờ duyệt hoặc Đã xác nhận.
+ * - Đơn Thu hộ (COD): Khóa khi ở trạng thái Chờ duyệt / Đã xác nhận.
+ *   Chỉ mở khóa để đối soát tiền thu hộ khi đơn đang giao hoặc đã giao hàng thành công.
+ * - Đơn Từ chối / Hủy: Ẩn hoàn toàn nút đối soát.
  */
 export function getPaymentActionRule(order: OrderItem): PaymentActionRule {
   const status = (order.status || '').toLowerCase();
   const isCancelled = ['rejected', 'cancelled', 'từ chối', 'đã hủy'].includes(status);
+  const method = (order.payment_method || '').toLowerCase();
+  const isCod = method.includes('cod') || method.includes('tiền mặt') || method.includes('thu hộ');
 
   if (isCancelled) {
     return {
       canCollect: false,
       isHidden: true,
-      tooltipReason: 'Đơn hàng đã bị hủy hoặc từ chối, không thể thu tiền.',
+      isCod,
+      actionLabel: isCod ? 'Đối soát COD' : 'Đối soát CK',
+      tooltipReason: 'Đơn hàng đã bị hủy hoặc từ chối, không thể đối soát thanh toán.',
     };
   }
-
-  const method = (order.payment_method || '').toLowerCase();
-  const isCod = method.includes('cod') || method.includes('tiền mặt') || method.includes('thu hộ');
 
   if (isCod) {
     const isShippingOrDelivered = ['shipping', 'delivered', 'completed', 'đang giao', 'đã giao'].includes(status);
@@ -184,13 +187,25 @@ export function getPaymentActionRule(order: OrderItem): PaymentActionRule {
       return {
         canCollect: false,
         isHidden: false,
-        tooltipReason: 'Đơn COD (Thu hộ) chỉ mở khóa Thu tiền khi đơn đang giao hoặc đã giao hàng thành công.',
+        isCod: true,
+        actionLabel: 'Đối soát COD',
+        tooltipReason: 'Đơn COD (Thu hộ) chỉ mở khóa đối soát khi đơn đang giao hoặc đã giao hàng thành công.',
       };
     }
+    return {
+      canCollect: true,
+      isHidden: false,
+      isCod: true,
+      actionLabel: 'Đối soát COD',
+      tooltipReason: 'Mở phiếu đối soát tiền thu hộ COD từ đơn vị vận chuyển',
+    };
   }
 
   return {
     canCollect: true,
     isHidden: false,
+    isCod: false,
+    actionLabel: 'Đối soát CK',
+    tooltipReason: 'Mở phiếu đối soát chuyển khoản theo sao kê ngân hàng',
   };
 }

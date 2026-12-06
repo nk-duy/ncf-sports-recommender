@@ -1,6 +1,7 @@
 'use client';
 
 import { Heart } from 'lucide-react';
+import { useLanguage } from '@/shared/context/LanguageContext';
 import ProductVouchersSection from './ProductVouchersSection';
 import { formatVndCurrency } from '../utils/productStockUtils';
 import type { ProductDetail } from '../types';
@@ -18,6 +19,8 @@ export default function ProductHeaderMeta({
   isWishlistedProduct,
   onToggleWishlist,
 }: ProductHeaderMetaProps) {
+  const { t } = useLanguage();
+
   return (
     <>
       {/* 1. Dòng Thương hiệu & SKU & Trạng thái tồn kho */}
@@ -27,15 +30,19 @@ export default function ProductHeaderMeta({
             {product.brand || 'KADY SPORTS'}
           </span>
           <span className="text-slate-300">|</span>
-          <span className="text-slate-400 font-mono text-xs">Mã SKU: {product.product_id}</span>
+          <span className="text-slate-400 font-mono text-xs">
+            {t('product.meta.sku')} {product.product_id}
+          </span>
           <span className="text-slate-300">|</span>
           {inStock ? (
             <span className="inline-flex items-center gap-1 text-emerald-600 font-semibold text-xs">
               <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-              Còn hàng
+              {t('product.meta.in_stock')}
             </span>
           ) : (
-            <span className="text-red-500 font-semibold text-xs">Tạm hết hàng</span>
+            <span className="text-red-500 font-semibold text-xs">
+              {t('product.meta.out_of_stock')}
+            </span>
           )}
         </div>
 
@@ -48,10 +55,16 @@ export default function ProductHeaderMeta({
               ? 'border-rose-200 bg-rose-50 text-rose-500 shadow-2xs'
               : 'border-slate-200 text-slate-500 hover:text-rose-500 hover:border-rose-200 hover:bg-rose-50'
           }`}
-          title={isWishlistedProduct ? 'Đã yêu thích' : 'Thêm vào yêu thích'}
+          title={
+            isWishlistedProduct
+              ? t('product.meta.wishlisted_title')
+              : t('product.meta.wishlist_title')
+          }
         >
           <Heart size={16} className={isWishlistedProduct ? 'fill-rose-500 text-rose-500' : 'text-slate-400'} />
-          <span>{isWishlistedProduct ? 'Đã thích' : 'Yêu thích'}</span>
+          <span>
+            {isWishlistedProduct ? t('product.meta.wishlisted') : t('product.meta.wishlist')}
+          </span>
         </button>
       </div>
 
@@ -78,19 +91,19 @@ export default function ProductHeaderMeta({
             </div>
             <span className="text-slate-300">|</span>
             <a href="#reviews" className="hover:text-blue-600 transition-colors">
-              <strong className="text-slate-800">({product.reviews_count})</strong> Đánh giá
+              <strong className="text-slate-800">({product.reviews_count})</strong> {t('product.meta.reviews_label')}
             </a>
           </>
         ) : (
           <a href="#reviews" className="text-xs text-slate-400 hover:text-blue-600 transition-colors">
-            Chưa có đánh giá
+            {t('product.meta.no_reviews')}
           </a>
         )}
         {typeof product.sold_count === 'number' && product.sold_count > 0 && (
           <>
             <span className="text-slate-300">|</span>
             <span>
-              Đã bán <strong className="text-slate-800">{product.sold_count}</strong>
+              {t('product.meta.sold')} <strong className="text-slate-800">{product.sold_count}</strong>
             </span>
           </>
         )}
@@ -99,7 +112,7 @@ export default function ProductHeaderMeta({
           <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.965 11.965 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
           </svg>
-          Đảm bảo chính hãng
+          {t('product.meta.authentic_guarantee')}
         </span>
       </div>
 
@@ -133,7 +146,8 @@ export default function ProductHeaderMeta({
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4" />
         </svg>
         <span>
-          <strong className="text-emerald-700">Miễn phí vận chuyển</strong> đơn từ 500.000đ • Giao hàng toàn quốc 2 - 4 ngày
+          <strong className="text-emerald-700">{t('product.meta.shipping_free')}</strong>{' '}
+          {t('product.meta.shipping_rest')}
         </span>
       </div>
     </>

@@ -1,5 +1,7 @@
 'use client';
 
+import { useLanguage } from '@/shared/context/LanguageContext';
+
 interface ReviewsSummaryHeaderProps {
   totalCount: number;
   avgRating: string;
@@ -20,14 +22,17 @@ export default function ReviewsSummaryHeader({
   activeFilter,
   onSelectFilter,
 }: ReviewsSummaryHeaderProps) {
+  const { t } = useLanguage();
+  const starUnit = t('product.reviews.star_unit');
+
   const filters = [
-    { key: 'all', label: `Tất cả (${totalCount})` },
-    { key: '5', label: `5 Sao (${starCounts[5]})` },
-    { key: '4', label: `4 Sao (${starCounts[4]})` },
-    { key: '3', label: `3 Sao (${starCounts[3]})` },
-    { key: '2', label: `2 Sao (${starCounts[2]})` },
-    { key: '1', label: `1 Sao (${starCounts[1]})` },
-    { key: 'images', label: `Có hình ảnh (${reviewsWithImagesCount})` },
+    { key: 'all', label: `${t('product.reviews.filter_all')} (${totalCount})` },
+    { key: '5', label: `5 ${starUnit} (${starCounts[5]})` },
+    { key: '4', label: `4 ${starUnit} (${starCounts[4]})` },
+    { key: '3', label: `3 ${starUnit} (${starCounts[3]})` },
+    { key: '2', label: `2 ${starUnit} (${starCounts[2]})` },
+    { key: '1', label: `1 ${starUnit} (${starCounts[1]})` },
+    { key: 'images', label: `${t('product.reviews.filter_images')} (${reviewsWithImagesCount})` },
   ];
 
   return (
@@ -35,10 +40,10 @@ export default function ReviewsSummaryHeader({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between border-b border-gray-100 pb-4 mb-4 gap-3">
         <div>
           <h2 className="text-lg font-bold text-gray-900 flex items-center gap-2">
-            Đánh giá &amp; Nhận xét sản phẩm
+            {t('product.reviews.title')}
           </h2>
           <p className="text-xs text-gray-500 mt-0.5">
-            Đánh giá thực tế từ những khách hàng đã mua sản phẩm này
+            {t('product.reviews.subtitle')}
           </p>
         </div>
       </div>
@@ -62,10 +67,12 @@ export default function ReviewsSummaryHeader({
                   </svg>
                 ))}
               </div>
-              <p className="text-xs font-medium text-gray-500">{totalCount} đánh giá từ người dùng</p>
+              <p className="text-xs font-medium text-gray-500">
+                {totalCount} {t('product.reviews.count_suffix')}
+              </p>
             </>
           ) : (
-            <p className="text-sm font-medium text-gray-400">Chưa có đánh giá</p>
+            <p className="text-sm font-medium text-gray-400">{t('product.reviews.empty_short')}</p>
           )}
         </div>
 
@@ -75,7 +82,7 @@ export default function ReviewsSummaryHeader({
             const pct = getPercentage(count);
             return (
               <div key={s} className="flex items-center gap-2.5 text-xs">
-                <span className="w-10 text-gray-600 font-medium">{s} Sao</span>
+                <span className="w-12 text-gray-600 font-medium">{s} {starUnit}</span>
                 <div className="flex-1 bg-gray-200 h-2 rounded-full overflow-hidden">
                   <div
                     className="bg-yellow-400 h-full rounded-full transition-all duration-300"
